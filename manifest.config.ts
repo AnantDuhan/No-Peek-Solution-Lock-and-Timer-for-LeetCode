@@ -68,6 +68,14 @@ const manifest: ManifestV3Export = {
     }
   ],
 
+  // The on-page UI's typefaces, bundled so nothing is fetched from the web.
+  web_accessible_resources: [
+    {
+      resources: ["fonts/*.woff2"],
+      matches: ["https://leetcode.com/*"]
+    }
+  ],
+
   icons: {
     "16": "icon16.png",
     "32": "icon32.png",

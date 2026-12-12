@@ -1,5 +1,6 @@
 import type { LockedSection } from "./route";
 import { APP_NAME } from "../shared/brand";
+import { COLORS as C, FONT_DISPLAY, FONT_TEXT, TAPE_CLIP, TAPE_TEXTURE } from "../shared/theme";
 
 /**
  * All on-page UI lives in one shadow root, so LeetCode's CSS can't break it,
@@ -9,10 +10,14 @@ import { APP_NAME } from "../shared/brand";
 export interface ViewState {
   /** Countdown pill in the corner with pause/restart controls; null hides it. */
   badge: {
-    state: "locked" | "paused" | "unlocked";
-    text: string;
+    state: "locked" | "paused" | "unlocked" | "solved";
+    /** Big figure on the badge (countdown or solve time); null shows the label alone. */
+    time: string | null;
+    label: string;
     /** Pause/resume and restart buttons; hidden once solutions unlock. */
     showControls: boolean;
+    /** "Practice again" button, shown once the problem is solved. */
+    canPracticeAgain: boolean;
   } | null;
   /** "Start solving" card shown once per problem; null hides it. */
   startCard: {
@@ -46,6 +51,7 @@ export interface UiHandlers {
   onRevealEarly: () => void;
   onTogglePause: () => void;
   onRestart: () => void;
+  onPracticeAgain: () => void;
   onSupport: () => void;
   onDismissThanks: () => void;
   onStartFresh: () => void;
@@ -59,92 +65,167 @@ const ICON_PAUSE =
   '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/></svg>';
 const ICON_PLAY =
   '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>';
+const ICON_RESTART =
+  '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4.4 1.6v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** Body copy on ink surfaces: quieter than paper, still well above 7:1. */
+const SOFT = "#C3CDDB";
 
 const STYLES = `
   :host { all: initial; }
-  * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  * { box-sizing: border-box; font-family: ${FONT_TEXT}; }
   [hidden] { display: none !important; }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid ${C.tapeHi}; outline-offset: 2px; }
+  button:disabled { opacity: .55; cursor: default; }
+
+  /* A strip of painter's tape: anything that is locked wears it. */
+  .tape {
+    background: ${TAPE_TEXTURE}, ${C.tape};
+    color: ${C.tapeInk};
+    clip-path: ${TAPE_CLIP};
+  }
 
   .backdrop {
     position: fixed; inset: 0; z-index: 2147483646;
     display: flex; align-items: center; justify-content: center;
     padding: 16px;
   }
-  .backdrop.soft { background: rgba(0, 0, 0, .45); }
-  .backdrop.hard { background: rgba(0, 0, 0, .82); backdrop-filter: blur(10px); }
+  .backdrop.soft { background: rgba(6, 12, 22, .55); }
+  .backdrop.hard { background: rgba(10, 18, 32, .86); backdrop-filter: blur(12px); }
 
   .card {
+    position: relative;
     width: min(440px, 100%);
-    background: #111827; color: #f9fafb;
-    padding: 28px; border-radius: 18px; text-align: center;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+    padding: 34px 28px 26px;
+    background: ${C.ink800}; color: ${C.paper};
+    border: 1px solid ${C.ink700}; border-radius: 14px;
+    box-shadow: 0 24px 64px rgba(4, 10, 20, .55);
   }
-  .card h1 { margin: 0 0 10px; font-size: 22px; }
-  .card p { margin: 0 0 18px; color: #9ca3af; font-size: 14px; line-height: 1.5; }
-  .time { font-size: 40px; font-weight: 700; margin: 6px 0 20px; font-variant-numeric: tabular-nums; }
-
-  .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-  button {
-    border: none; border-radius: 10px; padding: 11px 20px;
-    font-size: 14px; font-weight: 600; cursor: pointer;
+  .mark {
+    position: absolute; top: -13px; left: 22px;
+    padding: 5px 18px 4px;
+    font-family: ${FONT_DISPLAY}; font-size: 16px; font-weight: 800; letter-spacing: .02em;
+    transform: rotate(-3deg);
   }
-  .primary { background: #22c55e; color: #052e16; }
-  .primary:hover { background: #4ade80; }
-  .ghost { background: transparent; color: #9ca3af; border: 1px solid #374151; }
-  .ghost:hover { color: #f9fafb; border-color: #6b7280; }
-  .ghost.confirming { color: #fca5a5; border-color: #ef4444; }
-
-  .badge {
-    position: fixed; right: 16px; bottom: 16px; z-index: 2147483645;
-    display: flex; align-items: center; gap: 6px;
-    padding: 5px 6px 5px 14px; border-radius: 999px;
-    background: #111827; color: #f9fafb; border: 1px solid #374151;
-    font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  h1 {
+    margin: 0 0 12px;
+    font-family: ${FONT_DISPLAY}; font-size: 36px; line-height: 1.05; font-weight: 700;
+    color: ${C.paper};
   }
-  .badge.unlocked { border-color: #22c55e; color: #86efac; padding-right: 14px; }
-  .badge.paused { border-color: #f59e0b; color: #fcd34d; }
-  .badge-text { padding: 3px 0; white-space: nowrap; }
-  .icon-btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px;
-    background: #1f2937; color: #e5e7eb; border: 1px solid #374151;
-    font-size: 13px; font-weight: 600; line-height: 1;
-  }
-  .icon-btn:hover { background: #374151; color: #fff; }
-  .icon-btn.confirming { border-color: #ef4444; color: #fca5a5; }
-
+  .card p { margin: 0 0 20px; color: ${SOFT}; font-size: 15px; line-height: 1.55; max-width: 62ch; }
   .review {
-    margin: -6px 0 18px; padding: 10px 12px; border-radius: 10px;
-    background: rgba(124, 58, 237, .14); border: 1px solid rgba(167, 139, 250, .35);
-    color: #ddd6fe; font-size: 13px; line-height: 1.45;
+    margin: -6px 0 22px; padding: 2px 0 2px 14px;
+    border-left: 3px solid ${C.tape};
+    color: ${C.paper}; font-size: 14px; line-height: 1.5;
   }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .primary, .ghost {
+    border-radius: 8px; padding: 11px 20px;
+    font-size: 15px; font-weight: 700; line-height: 1.2;
+  }
+  .primary { border: none; background: ${C.tape}; color: ${C.tapeInk}; }
+  .primary:hover { background: ${C.tapeHi}; }
+  .ghost { background: transparent; color: ${SOFT}; border: 1px solid ${C.ink700}; }
+  .ghost:hover { color: ${C.paper}; border-color: ${C.muted}; }
+  .ghost.confirming { color: ${C.stop}; border-color: ${C.stop}; }
+
+  /* Lock screen: the section is taped shut. */
+  .lock-wrap { width: 100%; max-width: 560px; text-align: center; }
+  .band-reveal { margin: 0 calc(50% - 50vw) 32px; animation: stick .42s cubic-bezier(.2, .8, .2, 1) both; }
+  .band {
+    padding: 22px 24px 18px;
+    transform: rotate(-2deg);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  }
+  .band-title {
+    margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .01em;
+  }
+  .band-time {
+    margin-top: 2px;
+    font-family: ${FONT_DISPLAY}; font-size: 96px; line-height: .95; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .band.no-time .band-title { font-family: ${FONT_DISPLAY}; font-size: 48px; line-height: 1.05; font-weight: 800; }
+  .lock-text { margin: 0 auto 22px; max-width: 46ch; color: ${SOFT}; font-size: 16px; line-height: 1.55; }
+  .lock-wrap .actions { justify-content: center; }
+  @keyframes stick { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+  /* Corner badge */
+  .badge {
+    position: fixed; right: 18px; bottom: 18px; z-index: 2147483645;
+    display: flex; align-items: center; gap: 8px;
+    filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .35));
+  }
+  .tab {
+    display: flex; flex-direction: column; justify-content: center;
+    min-height: 46px; padding: 6px 18px 6px 16px;
+    transform: rotate(-2deg);
+  }
+  .tab-time {
+    font-family: ${FONT_DISPLAY}; font-size: 26px; line-height: 1; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .tab-label { font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+  .badge[data-state="paused"] .tab { background: ${TAPE_TEXTURE}, ${C.hold}; }
+  .badge[data-state="unlocked"] .tab, .badge[data-state="solved"] .tab {
+    clip-path: none; transform: none; background: ${C.ink800}; color: ${C.go};
+    border: 1px solid ${C.ink700}; border-radius: 10px; padding: 6px 14px;
+  }
+  .badge[data-state="solved"] .tab { flex-direction: row-reverse; align-items: baseline; gap: 6px; }
+  .round {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 34px; height: 34px; padding: 0 10px; border-radius: 999px;
+    background: ${C.ink800}; color: ${C.paper}; border: 1px solid ${C.ink700};
+    font-size: 13px; font-weight: 700;
+  }
+  .round:hover { border-color: ${C.muted}; }
+  .round.confirming { color: ${C.stop}; border-color: ${C.stop}; }
+  .retape {
+    height: 46px; padding: 0 16px; border-radius: 10px; border: none;
+    background: ${C.tape}; color: ${C.tapeInk};
+    font-size: 14px; font-weight: 700; white-space: nowrap;
+  }
+  .retape:hover { background: ${C.tapeHi}; }
+  .retape.confirming { background: ${C.hold}; }
 
   .thanks {
-    position: fixed; right: 16px; bottom: 64px; z-index: 2147483645;
-    width: min(320px, calc(100vw - 32px));
-    background: #111827; color: #f9fafb; border: 1px solid #374151; border-radius: 14px;
-    padding: 14px 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .4);
-    font-size: 13px; line-height: 1.5;
+    position: fixed; right: 18px; bottom: 80px; z-index: 2147483645;
+    width: min(330px, calc(100vw - 36px));
+    padding: 16px 18px;
+    background: ${C.ink800}; color: ${C.paper};
+    border: 1px solid ${C.ink700}; border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(4, 10, 20, .5);
+    font-size: 14px; line-height: 1.5;
   }
-  .thanks strong { display: block; font-size: 14px; margin-bottom: 4px; padding-right: 24px; }
-  .thanks p { margin: 0 0 12px; color: #d1d5db; }
-  .thanks .actions { justify-content: flex-start; }
-  .thanks button { padding: 8px 14px; font-size: 13px; }
+  .thanks strong { display: block; margin-bottom: 4px; padding-right: 26px; font-size: 15px; }
+  .thanks p { margin: 0 0 14px; color: ${SOFT}; }
+  .thanks .primary, .thanks .ghost { padding: 8px 14px; font-size: 14px; }
   .close {
-    position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0;
-    background: transparent; color: #9ca3af; border-radius: 999px; font-size: 16px;
+    position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0;
+    background: transparent; border: none; border-radius: 999px; color: ${C.muted}; font-size: 18px;
   }
-  .close:hover { color: #fff; background: #1f2937; }
+  .close:hover { color: ${C.paper}; background: ${C.ink700}; }
+
+  @media (prefers-reduced-motion: reduce) { .band-reveal { animation: none; } }
+  @media (max-width: 520px) {
+    .band-time { font-size: 72px; }
+    .band.no-time .band-title { font-size: 36px; }
+  }
 `;
 
 export class PracticeUi {
   private host: HTMLElement;
   private badge: HTMLDivElement;
-  private badgeText: HTMLSpanElement;
+  private badgeTab: HTMLDivElement;
+  private badgeTime: HTMLSpanElement;
+  private badgeLabel: HTMLSpanElement;
   private pauseButton: HTMLButtonElement;
   private restartButton: HTMLButtonElement;
   private confirmingRestart: ReturnType<typeof setTimeout> | null = null;
+  private practiceButton: HTMLButtonElement;
+  private confirmingPractice: ReturnType<typeof setTimeout> | null = null;
   private startLayer: HTMLDivElement;
   private startText: HTMLParagraphElement;
   private startReview: HTMLDivElement;
@@ -153,7 +234,8 @@ export class PracticeUi {
   private choiceLayer: HTMLDivElement;
   private choiceButtons: HTMLButtonElement[];
   private lockLayer: HTMLDivElement;
-  private lockTitle: HTMLHeadingElement;
+  private lockBand: HTMLDivElement;
+  private lockTitle: HTMLParagraphElement;
   private lockText: HTMLParagraphElement;
   private lockTime: HTMLDivElement;
   private revealButton: HTMLButtonElement;
@@ -168,9 +250,13 @@ export class PracticeUi {
       <style>${STYLES}</style>
 
       <div class="badge" role="timer" hidden>
-        <span class="badge-text" data-ref="badge-text"></span>
-        <button class="icon-btn" data-action="pause"></button>
-        <button class="icon-btn" data-action="restart" title="Restart timer: put the full think time back">↺</button>
+        <div class="tab tape" data-ref="badge-tab">
+          <span class="tab-time" data-ref="badge-time"></span>
+          <span class="tab-label" data-ref="badge-label"></span>
+        </div>
+        <button class="round" data-action="pause"></button>
+        <button class="round" data-action="restart" title="Restart timer: put the full think time back"></button>
+        <button class="retape" data-action="practice-again" title="Lock solutions again and solve this problem blind from scratch">Practice again</button>
       </div>
 
       <div class="thanks" role="status" data-layer="thanks" hidden>
@@ -178,14 +264,15 @@ export class PracticeUi {
         <strong data-ref="thanks-title"></strong>
         <p>This extension is free and built by one developer. If it's helping your practice, you can chip in. This note won't show again.</p>
         <div class="actions">
-          <button class="primary" data-action="support">♥ Support</button>
+          <button class="primary" data-action="support">Support ${APP_NAME}</button>
           <button class="ghost" data-action="dismiss-thanks">No thanks</button>
         </div>
       </div>
 
       <div class="backdrop soft" data-layer="start" hidden>
         <div class="card" role="dialog" aria-modal="true" aria-labelledby="lcbp-start-title">
-          <h1 id="lcbp-start-title">🧠 ${APP_NAME}</h1>
+          <span class="mark tape" aria-hidden="true">${APP_NAME}</span>
+          <h1 id="lcbp-start-title">Solve it blind first</h1>
           <p data-ref="start-text"></p>
           <div class="review" data-ref="start-review" hidden></div>
           <div class="actions">
@@ -196,6 +283,7 @@ export class PracticeUi {
 
       <div class="backdrop hard" data-layer="choice" hidden>
         <div class="card" role="dialog" aria-modal="true" aria-labelledby="lcbp-choice-title">
+          <span class="mark tape" aria-hidden="true">${APP_NAME}</span>
           <h1 id="lcbp-choice-title">The editor already has code</h1>
           <p>It may be work in progress from another device or browser, or an old solution.
           Start fresh to replace it with the default template, or keep it and carry on.
@@ -208,10 +296,14 @@ export class PracticeUi {
       </div>
 
       <div class="backdrop hard" data-layer="lock" hidden>
-        <div class="card" role="dialog" aria-modal="true" aria-labelledby="lcbp-lock-title">
-          <h1 id="lcbp-lock-title" data-ref="lock-title"></h1>
-          <p data-ref="lock-text"></p>
-          <div class="time" data-ref="lock-time"></div>
+        <div class="lock-wrap" role="dialog" aria-modal="true" aria-labelledby="lcbp-lock-title">
+          <div class="band-reveal">
+            <div class="band tape" data-ref="lock-band">
+              <p class="band-title" id="lcbp-lock-title" data-ref="lock-title"></p>
+              <div class="band-time" data-ref="lock-time"></div>
+            </div>
+          </div>
+          <p class="lock-text" data-ref="lock-text"></p>
           <div class="actions">
             <button class="primary" data-action="back">Back to the problem</button>
             <button class="ghost" data-action="reveal" hidden>Reveal anyway</button>
@@ -222,9 +314,12 @@ export class PracticeUi {
 
     const q = <T extends Element>(selector: string) => root.querySelector(selector) as T;
     this.badge = q(".badge");
-    this.badgeText = q('[data-ref="badge-text"]');
+    this.badgeTab = q('[data-ref="badge-tab"]');
+    this.badgeTime = q('[data-ref="badge-time"]');
+    this.badgeLabel = q('[data-ref="badge-label"]');
     this.pauseButton = q('[data-action="pause"]');
     this.restartButton = q('[data-action="restart"]');
+    this.practiceButton = q('[data-action="practice-again"]');
     this.startLayer = q('[data-layer="start"]');
     this.startText = q('[data-ref="start-text"]');
     this.startReview = q('[data-ref="start-review"]');
@@ -233,10 +328,12 @@ export class PracticeUi {
     this.choiceLayer = q('[data-layer="choice"]');
     this.choiceButtons = [q('[data-action="start-fresh"]'), q('[data-action="keep-code"]')];
     this.lockLayer = q('[data-layer="lock"]');
+    this.lockBand = q('[data-ref="lock-band"]');
     this.lockTitle = q('[data-ref="lock-title"]');
     this.lockText = q('[data-ref="lock-text"]');
     this.lockTime = q('[data-ref="lock-time"]');
     this.revealButton = q('[data-action="reveal"]');
+    this.setConfirmingRestart(false);
 
     q<HTMLButtonElement>('[data-action="start"]').addEventListener("click", handlers.onStart);
     this.pauseButton.addEventListener("click", handlers.onTogglePause);
@@ -252,6 +349,15 @@ export class PracticeUi {
       }
       this.setConfirmingRestart(false);
       handlers.onRestart();
+    });
+    this.practiceButton.addEventListener("click", () => {
+      // Two-step: it hides the solutions you may be reading right now.
+      if (!this.confirmingPractice) {
+        this.setConfirmingPractice(true);
+        return;
+      }
+      this.setConfirmingPractice(false);
+      handlers.onPracticeAgain();
     });
     q<HTMLButtonElement>('[data-action="back"]').addEventListener("click", handlers.onBack);
     this.choiceButtons[0].addEventListener("click", handlers.onStartFresh);
@@ -278,12 +384,17 @@ export class PracticeUi {
     // Badge
     setHidden(this.badge, !view.badge);
     if (view.badge) {
-      const { state, text, showControls } = view.badge;
-      setText(this.badgeText, text);
-      this.badge.classList.toggle("unlocked", state === "unlocked");
-      this.badge.classList.toggle("paused", state === "paused");
+      const { state, time, label, showControls, canPracticeAgain } = view.badge;
+      if (this.badge.dataset.state !== state) this.badge.dataset.state = state;
+      // Locked and paused wear tape; once open, the tape comes off.
+      this.badgeTab.classList.toggle("tape", state === "locked" || state === "paused");
+      setHidden(this.badgeTime, !time);
+      setText(this.badgeTime, time ?? "");
+      setText(this.badgeLabel, label);
       setHidden(this.pauseButton, !showControls);
       setHidden(this.restartButton, !showControls);
+      setHidden(this.practiceButton, !canPracticeAgain);
+      if (!canPracticeAgain) this.setConfirmingPractice(false);
       const pauseLabel = state === "paused" ? "Resume timer" : "Pause timer";
       if (this.pauseButton.title !== pauseLabel) {
         this.pauseButton.title = pauseLabel;
@@ -296,18 +407,18 @@ export class PracticeUi {
     // One-time thank-you
     setHidden(this.thanksLayer, !view.thankYou);
     if (view.thankYou) {
-      setText(this.thanksTitle, `🎉 ${view.thankYou.solvedProblems} problems solved with ${APP_NAME}`);
+      setText(this.thanksTitle, `${view.thankYou.solvedProblems} problems solved with ${APP_NAME}`);
     }
 
     // Start card (never shown on top of the lock screen)
     const showStart = !!view.startCard && !view.lock;
     setHidden(this.startLayer, !showStart);
     if (view.startCard) {
+      const minutes = view.startCard.thinkTime;
       setText(
         this.startText,
         `Editorial, Solutions, your past Submissions and Discussion stay locked for ` +
-          `${view.startCard.thinkTime} minute${view.startCard.thinkTime === 1 ? "" : "s"} ` +
-          `after you start. The problem and the editor stay usable.` +
+          `${minutes} minute${minutes === 1 ? "" : "s"} after you start. The problem and the editor stay usable.` +
           (view.startCard.resetCode
             ? " The editor is reset to the default template. If it already has code in it, you'll be asked first."
             : ""),
@@ -327,14 +438,15 @@ export class PracticeUi {
       return;
     }
     const { section, notStarted, remainingText, paused, canRevealEarly } = view.lock;
-    setText(this.lockTitle, `🔒 ${section} is locked`);
+    setText(this.lockTitle, notStarted ? `No peeking at ${section}` : `No peeking at ${section} for another`);
+    this.lockBand.classList.toggle("no-time", notStarted);
     setText(
       this.lockText,
       notStarted
         ? "Start the problem first. The timer begins when you click “Start solving”."
         : paused
-          ? "Your timer is paused. It unlocks after this much more solving time:"
-          : "Keep thinking. It unlocks in:",
+          ? "Your timer is paused, so this won't count down until you're back on the problem."
+          : "Keep thinking. The problem and the editor are still yours to use.",
     );
     setHidden(this.lockTime, notStarted);
     setText(this.lockTime, remainingText);
@@ -354,8 +466,20 @@ export class PracticeUi {
     if (this.confirmingRestart) clearTimeout(this.confirmingRestart);
     this.confirmingRestart = confirming ? setTimeout(() => this.setConfirmingRestart(false), 4000) : null;
     this.restartButton.classList.toggle("confirming", confirming);
-    setText(this.restartButton, confirming ? "Restart?" : "↺");
+    if (confirming) setText(this.restartButton, "Restart?");
+    else if (!this.restartButton.querySelector("svg")) this.restartButton.innerHTML = ICON_RESTART;
     this.restartButton.setAttribute("aria-label", confirming ? "Click again to restart the timer" : "Restart timer");
+  }
+
+  private setConfirmingPractice(confirming: boolean): void {
+    if (this.confirmingPractice) clearTimeout(this.confirmingPractice);
+    this.confirmingPractice = confirming ? setTimeout(() => this.setConfirmingPractice(false), 4000) : null;
+    this.practiceButton.classList.toggle("confirming", confirming);
+    setText(this.practiceButton, confirming ? "Lock solutions again?" : "Practice again");
+    this.practiceButton.setAttribute(
+      "aria-label",
+      confirming ? "Click again to lock solutions and start a new blind attempt" : "Practice again",
+    );
   }
 
   private setConfirming(confirming: boolean): void {

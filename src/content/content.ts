@@ -6,6 +6,7 @@ import {
   markSessionPeeked,
   markSessionSolved,
   onSessionsChanged,
+  endSolvedSession,
   pauseSession,
   restartSession,
   resumeSession,
@@ -38,6 +39,7 @@ import {
   type ProblemRoute,
 } from "./route";
 import { fetchMeta, scanSubmissions } from "./tracker";
+import { registerFonts } from "./fonts";
 import { PracticeUi, type ViewState } from "./ui";
 
 /**
@@ -182,6 +184,7 @@ const ui = new PracticeUi({
   onRevealEarly: guarded(handleRevealEarly),
   onTogglePause: guarded(handleTogglePause),
   onRestart: guarded(handleRestart),
+  onPracticeAgain: guarded(handlePracticeAgain),
   onSupport: guarded(() => {
     thankYou = null;
     void sendMessage({ type: "open-dashboard", hash: "#support" });
@@ -235,17 +238,17 @@ function buildView(now: number): ViewState {
 
   let badge: ViewState["badge"] = null;
   if (session) {
-    const state = !locked ? "unlocked" : paused ? "paused" : "locked";
-    const text =
-      noticeText ??
-      (session.solvedAt
-        ? `✅ Solved in ${formatRemaining(session.elapsedMs)}`
+    const state = session.solvedAt ? "solved" : !locked ? "unlocked" : paused ? "paused" : "locked";
+    const [time, label]: [string | null, string] = noticeText
+      ? [null, noticeText]
+      : state === "solved"
+        ? [formatRemaining(session.elapsedMs), "Solved in"]
         : state === "unlocked"
-        ? "🔓 Solutions unlocked"
-        : state === "paused"
-          ? `⏸ Paused · ${remaining} left`
-          : `🔒 Solutions unlock in ${remaining}`);
-    badge = { state, text, showControls: locked };
+          ? [null, session.revealedEarly ? "Solutions revealed early" : "Solutions unlocked"]
+          : state === "paused"
+            ? [remaining, "Paused"]
+            : [remaining, "until solutions unlock"];
+    badge = { state, time, label, showControls: locked, canPracticeAgain: state === "solved" };
   }
 
   return {
@@ -276,8 +279,10 @@ function reviewNote(record: ProblemRecord | null, now: number): string | null {
   }
   const how = `${relativeDays(solved.solvedAt, now)} in ${formatRemaining(solved.solveMs ?? 0)}` +
     (solved.peekedAt !== undefined && solved.peekedAt <= solved.solvedAt ? ", after peeking" : "");
-  if (isDue(record.review, now)) return `🔁 Due for a blind re-solve. You last solved it ${how}.`;
-  const next = record.review?.dueAt && !record.review.retired ? ` Next re-solve is ${relativeDays(record.review.dueAt, now)}.` : "";
+  if (isDue(record.review, now)) return `Due for a blind re-solve. You last solved it ${how}.`;
+  const next = record.review?.dueAt && !record.review.retired
+    ? ` Next re-solve is ${relativeDays(record.review.dueAt, now)}. A clean solve now keeps that date; peeking moves it to tomorrow.`
+    : "";
   return `You solved this ${how}.${next}`;
 }
 
@@ -361,7 +366,7 @@ async function handleSolved(slug: string, wrongSubmissions: number): Promise<voi
 
   const next = result.record.review?.dueAt;
   showNotice(
-    `✅ Accepted in ${formatRemaining(solved.elapsedMs)}` + (next ? ` · re-solve ${relativeDays(next, Date.now())}` : ""),
+    `Accepted in ${formatRemaining(solved.elapsedMs)}.` + (next ? ` Re-solve ${relativeDays(next, Date.now())}.` : ""),
     8000,
   );
 
@@ -427,7 +432,7 @@ async function handleStart(): Promise<void> {
  * device may follow work done on another one, which this device can't know.
  */
 async function resetCode(slug: string, force: boolean): Promise<void> {
-  showNotice("↺ Resetting code to the default template…", 20_000);
+  showNotice("Resetting code to the default template…", 20_000);
   const result = await requestReset(slug, force);
   if (route?.slug !== slug) return;
   if (result.existingCode) {
@@ -437,8 +442,8 @@ async function resetCode(slug: string, force: boolean): Promise<void> {
     return;
   }
   codeChoice = null;
-  if (result.ok) showNotice("↺ Code reset to the default template", 3000);
-  else showNotice(`⚠️ Couldn't reset code: ${result.reason ?? "no response"}`, 8000);
+  if (result.ok) showNotice("Code reset to the default template", 3000);
+  else showNotice(`Couldn't reset code: ${result.reason ?? "no response"}`, 8000);
 }
 
 const RESET_REQUEST_EVENT: ResetRequestEvent = "no-peek:reset-request";
@@ -490,7 +495,7 @@ async function handleStartFresh(): Promise<void> {
 function handleKeepCode(): void {
   if (!codeChoice) return;
   codeChoice = null;
-  showNotice("✓ Kept your code", 3000);
+  showNotice("Kept your code", 3000);
 }
 
 function handleBack(): void {
@@ -513,7 +518,21 @@ async function handleRestart(): Promise<void> {
   if (!route || !session) return;
   await restartSession(route.slug);
   await refreshSession();
-  showNotice("↺ Timer restarted", 2500);
+  showNotice("Timer restarted", 2500);
+}
+
+/**
+ * Practice a solved problem again, any time, not only when it's due: ends the
+ * solved session so the start card (and the lock) come back. Starting from
+ * there is a new attempt, with the usual code reset.
+ */
+async function handlePracticeAgain(): Promise<void> {
+  if (!route || !session?.solvedAt) return;
+  const slug = route.slug;
+  notice = null;
+  thankYou = null;
+  await endSolvedSession(slug);
+  if (route?.slug === slug) await refreshSession();
 }
 
 /** Pauses the timer because this tab is going away (hidden, closed, unloaded). */
@@ -591,6 +610,7 @@ async function main(): Promise<void> {
 
   settings = await loadSettings();
   ready = true;
+  cleanups.push(registerFonts());
 
   cleanups.push(
     onSettingsChanged(

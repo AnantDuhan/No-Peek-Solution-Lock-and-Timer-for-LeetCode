@@ -3,7 +3,6 @@ import { getHistory, onHistoryChanged } from "../storage/history";
 import { dueProblems } from "../shared/stats";
 import { openDashboard } from "./openDashboard";
 
-
 /** "3 problems due for a blind re-solve" plus the way into the dashboard. */
 export default function DueSummary() {
   const [due, setDue] = useState<number | null>(null);
@@ -15,24 +14,24 @@ export default function DueSummary() {
   }, []);
 
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-800 p-3">
-      <p className="text-sm">
+    <div className="flex items-center justify-between gap-3 border-t border-ink-700 px-5 py-4">
+      <p className="text-[15px] leading-snug">
         {due === null ? (
-          " "
+          " "
         ) : due > 0 ? (
           <>
-            <span className="font-semibold text-violet-300">{due}</span> problem{due === 1 ? "" : "s"} due for a blind
-            re-solve
+            <span className="font-display text-2xl font-extrabold text-tape-hi">{due}</span>{" "}
+            {due === 1 ? "problem is" : "problems are"} due for a blind re-solve
           </>
         ) : (
-          <span className="text-slate-300">No re-solves due</span>
+          <span className="text-soft">Nothing due for a re-solve</span>
         )}
       </p>
       <button
-        className="shrink-0 rounded bg-slate-700 px-3 py-1.5 text-sm hover:bg-slate-600"
+        className="shrink-0 rounded-lg border border-ink-700 px-3 py-1.5 text-sm font-semibold text-paper hover:border-muted"
         onClick={() => openDashboard()}
       >
-        Dashboard
+        Open dashboard
       </button>
     </div>
   );

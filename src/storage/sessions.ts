@@ -169,6 +169,23 @@ export function restartSession(slug: string): Promise<void> {
   });
 }
 
+/**
+ * Ends a solved session so the problem can be practiced again right away,
+ * without waiting for the 24 h expiry or the next re-solve date. The solve is
+ * already in the history, so nothing is lost. Unsolved sessions are left alone.
+ */
+export function endSolvedSession(slug: string): Promise<boolean> {
+  const run = queue.then(async () => {
+    const sessions = await readAll();
+    if (!sessions[slug]?.solvedAt) return false;
+    delete sessions[slug];
+    await writeAll(sessions);
+    return true;
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 export function markRevealedEarly(slug: string): Promise<void> {
   return update(slug, (current, now) => ({
     next: { ...(current ?? freshSession(now)), revealedEarly: true, peeked: true },

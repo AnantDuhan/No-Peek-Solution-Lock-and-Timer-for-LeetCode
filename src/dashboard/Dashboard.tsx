@@ -24,20 +24,21 @@ import {
 } from "../shared/stats";
 import { formatRemaining } from "../shared/timing";
 import SupportCard from "./SupportCard";
+import Mark from "../shared/ui/Mark";
 
 const problemUrl = (slug: string) => `https://leetcode.com/problems/${slug}/`;
 
 const OUTCOME_STYLE: Record<AttemptOutcome, { icon: string; className: string }> = {
-  clean: { icon: "✓", className: "text-emerald-300" },
-  assisted: { icon: "!", className: "text-amber-300" },
-  "gave-up": { icon: "✕", className: "text-rose-300" },
-  unfinished: { icon: "…", className: "text-slate-400" },
+  clean: { icon: "✓", className: "text-go" },
+  assisted: { icon: "!", className: "text-hold" },
+  "gave-up": { icon: "✕", className: "text-stop" },
+  unfinished: { icon: "…", className: "text-muted" },
 };
 
 const DIFFICULTY_STYLE: Record<string, string> = {
-  Easy: "text-emerald-300 bg-emerald-400/10",
-  Medium: "text-amber-300 bg-amber-400/10",
-  Hard: "text-rose-300 bg-rose-400/10",
+  Easy: "text-go",
+  Medium: "text-hold",
+  Hard: "text-stop",
 };
 
 function duration(ms: number | null | undefined): string {
@@ -48,35 +49,33 @@ function percent(part: number, whole: number): string {
   return whole ? `${Math.round((part / whole) * 100)}%` : "–";
 }
 
-function Card({ title, note, children, id }: { title: string; note?: string; children: ReactNode; id?: string }) {
+/** A page section: a rule, a heading and its content. No boxes. */
+function Section({ title, note, children, id }: { title: string; note?: string; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
-        {note && <p className="text-xs text-slate-500">{note}</p>}
+    <section id={id} className="border-t border-ink-700 pt-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 className="font-display text-[28px] leading-tight font-bold">{title}</h2>
+        {note && <p className="max-w-md text-[13px] text-muted">{note}</p>}
       </div>
       <div className="mt-4">{children}</div>
     </section>
   );
 }
 
-function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+/** One figure in the summary line. */
+function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-      <p className="text-xs text-slate-400">{label}</p>
-      <p className="mt-1 text-2xl font-semibold">{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+    <div>
+      <p className="font-display text-5xl leading-none font-extrabold tabular-nums">{value}</p>
+      <p className="mt-1.5 text-sm font-semibold text-paper">{label}</p>
+      {hint && <p className="text-[13px] text-muted">{hint}</p>}
     </div>
   );
 }
 
 function Difficulty({ value }: { value?: string }) {
   if (!value) return null;
-  return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${DIFFICULTY_STYLE[value] ?? "bg-slate-800 text-slate-300"}`}>
-      {value}
-    </span>
-  );
+  return <span className={`text-[13px] font-semibold ${DIFFICULTY_STYLE[value] ?? "text-soft"}`}>{value}</span>;
 }
 
 function Outcome({ outcome }: { outcome: AttemptOutcome }) {
@@ -96,7 +95,7 @@ function GroupTable({ rows, label }: { rows: GroupStats[]; label: string }) {
     <div className="overflow-x-auto">
       <table className="w-full min-w-[520px] text-sm">
         <thead>
-          <tr className="text-left text-xs text-slate-400">
+          <tr className="text-left text-[13px] text-muted">
             <th className="pb-2 font-medium">{label}</th>
             <th className="pb-2 text-right font-medium">Solved</th>
             <th className="pb-2 text-right font-medium">Solved blind</th>
@@ -106,7 +105,7 @@ function GroupTable({ rows, label }: { rows: GroupStats[]; label: string }) {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.name} className="border-t border-slate-800">
+            <tr key={row.name} className="border-t border-ink-700/70">
               <td className="py-2 pr-3">{row.name}</td>
               <td className="py-2 text-right tabular-nums">{row.solved}</td>
               <td className="py-2 text-right tabular-nums">{percent(row.clean, row.solved)}</td>
@@ -116,12 +115,12 @@ function GroupTable({ rows, label }: { rows: GroupStats[]; label: string }) {
                   <div className="h-2 flex-1">
                     {row.medianMs ? (
                       <div
-                        className="h-2 rounded-r bg-violet-400"
+                        className="h-2 rounded-r bg-tape"
                         style={{ width: `${Math.max(4, (row.medianMs / max) * 100)}%` }}
                       />
                     ) : null}
                   </div>
-                  <span className="w-14 text-right tabular-nums text-slate-200">{duration(row.medianMs)}</span>
+                  <span className="w-14 text-right tabular-nums text-paper">{duration(row.medianMs)}</span>
                 </div>
               </td>
             </tr>
@@ -136,19 +135,24 @@ function ReviewRow({ record, now, action }: { record: ProblemRecord; now: number
   const solved = lastSolved(record);
   const last = record.attempts.at(-1);
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 py-3 first:border-t-0 first:pt-0">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <a href={problemUrl(record.slug)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink-700/70 py-3.5 first:border-t-0 first:pt-0">
+      <div className="min-w-0 flex-1 basis-72">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <a
+            href={problemUrl(record.slug)}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[17px] font-semibold hover:text-tape-hi hover:underline"
+          >
             {titleOf(record)}
           </a>
           <Difficulty value={record.meta?.difficulty} />
         </div>
-        <p className="mt-0.5 text-xs text-slate-400">
+        <p className="mt-0.5 text-[13px] text-muted">
           {solved?.solvedAt
-            ? `Last solved ${relativeDays(solved.solvedAt, now)} in ${duration(solved.solveMs)}`
-            : "Not solved yet"}
-          {last && ` · last attempt: ${OUTCOME_LABEL[outcomeOf(last)].toLowerCase()}`}
+            ? `Last solved ${relativeDays(solved.solvedAt, now)} in ${duration(solved.solveMs)}.`
+            : "Not solved yet."}
+          {last && ` Last attempt: ${OUTCOME_LABEL[outcomeOf(last)].toLowerCase()}.`}
         </p>
       </div>
       {action}
@@ -197,17 +201,17 @@ function DataControls() {
     setMessage("History deleted.");
   };
 
-  const button = "rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:border-slate-500 hover:text-white";
+  const button = "rounded-lg border border-ink-700 px-3 py-1.5 text-sm font-semibold text-paper hover:border-muted";
   return (
     <div>
-      <p className="max-w-prose text-sm text-slate-400">
+      <p className="max-w-prose text-[15px] text-soft">
         Your history is stored only in this browser. Export it to keep a backup or move it to another computer.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button className={button} onClick={doExport}>Export</button>
         <button className={button} onClick={() => fileInput.current?.click()}>Import</button>
         <button
-          className={confirmDelete ? "rounded-lg border border-rose-500 px-3 py-1.5 text-sm text-rose-300" : button}
+          className={confirmDelete ? "rounded-lg border border-stop px-3 py-1.5 text-sm font-semibold text-stop" : button}
           onClick={doDelete}
         >
           {confirmDelete ? "Click again to delete everything" : "Delete history"}
@@ -224,7 +228,7 @@ function DataControls() {
           }}
         />
       </div>
-      {message && <p className="mt-2 text-xs text-slate-400" role="status">{message}</p>}
+      {message && <p className="mt-2 text-[13px] text-muted" role="status">{message}</p>}
     </div>
   );
 }
@@ -265,46 +269,43 @@ export default function Dashboard() {
     };
   }, [history, now]);
 
-  if (!view) return <div className="p-8 text-slate-400">Loading…</div>;
+  if (!view) return <div className="p-8 text-muted">Loading your history…</div>;
   const empty = view.recent.length === 0;
   const { summary } = view;
 
+  const btnQuiet =
+    "whitespace-nowrap rounded-lg border border-ink-700 px-3 py-1.5 text-sm font-semibold text-soft hover:border-muted hover:text-paper";
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
-      <header className="flex items-center gap-3">
-        <img src="/icon48.png" alt="" className="h-10 w-10" />
+    <div className="mx-auto max-w-5xl space-y-10 px-5 pt-8 pb-16 sm:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold">{APP_NAME}</h1>
-          <p className="text-sm text-slate-400">Your practice history and re-solve queue.</p>
+          <Mark size="lg" />
+          <h1 className="mt-4 font-display text-6xl leading-none font-extrabold">Your practice</h1>
         </div>
+        {!empty && (
+          <p className="max-w-xs text-[15px] text-soft">
+            {summary.dueNow > 0
+              ? `${summary.dueNow} problem${summary.dueNow === 1 ? " is" : "s are"} waiting for a blind re-solve.`
+              : "You're caught up. Nothing is due right now."}
+          </p>
+        )}
       </header>
 
       {empty ? (
-        <Card title="Nothing here yet">
-          <p className="max-w-prose text-sm text-slate-300">
-            Open a problem on LeetCode and click <strong>Start solving</strong>. Every attempt is recorded here: how long
-            you took, whether you peeked at a solution first, and when to solve it again blind.
+        <Section title="Nothing here yet">
+          <p className="max-w-prose text-[15px] text-soft">
+            Open a problem on LeetCode and click <strong className="text-paper">Start solving</strong>. Every attempt is
+            recorded here: how long you took, whether you peeked at a solution first, and when to solve it again blind.
           </p>
-        </Card>
+        </Section>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <StatTile label="Problems solved" value={String(summary.problemsSolved)} hint={`${summary.attemptsSolved} solves in total`} />
-            <StatTile
-              label="Solved blind"
-              value={summary.cleanRate === null ? "–" : `${Math.round(summary.cleanRate * 100)}%`}
-              hint="without opening a solution first"
-            />
-            <StatTile label="Median solve time" value={duration(summary.medianSolveMs)} hint="active time, pauses excluded" />
-            <StatTile label="Due for re-solve" value={String(summary.dueNow)} hint={`${view.upcoming.length} more this week`} />
-          </div>
-
-          <Card
+          <Section
             title="Due for a blind re-solve"
-            note={`Blind solves come back after ${LADDER_DAYS.slice(1).join(", ")} days; peeking brings a problem back tomorrow.`}
+            note={`Blind solves come back after ${LADDER_DAYS.slice(1).join(", ")} days. Peeking brings a problem back tomorrow.`}
           >
             {view.due.length === 0 ? (
-              <p className="text-sm text-slate-400">Nothing due. Nice.</p>
+              <p className="text-[15px] text-soft">Nothing due right now.</p>
             ) : (
               <ul>
                 {view.due.map((record) => (
@@ -313,18 +314,20 @@ export default function Dashboard() {
                     record={record}
                     now={now}
                     action={
-                      <div className="flex items-center gap-2">
-                        <span className="whitespace-nowrap text-xs text-amber-300">due {relativeDays(record.review!.dueAt!, now)}</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="mr-1 whitespace-nowrap text-[13px] font-semibold text-hold">
+                          Due {relativeDays(record.review!.dueAt!, now)}
+                        </span>
                         <a
                           href={problemUrl(record.slug)}
                           target="_blank"
                           rel="noreferrer"
-                          className="whitespace-nowrap rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-400"
+                          className="whitespace-nowrap rounded-lg bg-tape px-3.5 py-1.5 text-sm font-bold text-tape-ink hover:bg-tape-hi"
                         >
                           Solve now
                         </a>
                         <button
-                          className="whitespace-nowrap rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-500"
+                          className={btnQuiet}
                           onClick={() => void setRetired(record.slug, true)}
                           title="Don't schedule this problem again"
                         >
@@ -337,15 +340,17 @@ export default function Dashboard() {
               </ul>
             )}
             {view.upcoming.length > 0 && (
-              <details className="mt-4">
-                <summary className="cursor-pointer text-sm text-slate-400">Coming up this week ({view.upcoming.length})</summary>
-                <ul className="mt-2">
+              <details className="mt-5">
+                <summary className="cursor-pointer text-sm font-semibold text-soft hover:text-paper">
+                  Coming up this week ({view.upcoming.length})
+                </summary>
+                <ul className="mt-3">
                   {view.upcoming.map((record) => (
                     <ReviewRow
                       key={record.slug}
                       record={record}
                       now={now}
-                      action={<span className="text-xs text-slate-400">due {relativeDays(record.review!.dueAt!, now)}</span>}
+                      action={<span className="text-[13px] text-muted">Due {relativeDays(record.review!.dueAt!, now)}</span>}
                     />
                   ))}
                 </ul>
@@ -353,18 +358,17 @@ export default function Dashboard() {
             )}
             {view.retired.length > 0 && (
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm text-slate-400">Not reviewing ({view.retired.length})</summary>
-                <ul className="mt-2">
+                <summary className="cursor-pointer text-sm font-semibold text-soft hover:text-paper">
+                  Not reviewing ({view.retired.length})
+                </summary>
+                <ul className="mt-3">
                   {view.retired.map((record) => (
                     <ReviewRow
                       key={record.slug}
                       record={record}
                       now={now}
                       action={
-                        <button
-                          className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-500"
-                          onClick={() => void setRetired(record.slug, false)}
-                        >
+                        <button className={btnQuiet} onClick={() => void setRetired(record.slug, false)}>
                           Review again
                         </button>
                       }
@@ -373,25 +377,36 @@ export default function Dashboard() {
                 </ul>
               </details>
             )}
-          </Card>
+          </Section>
+
+          <section aria-label="Summary" className="grid grid-cols-2 gap-x-8 gap-y-6 border-t border-ink-700 pt-6 md:grid-cols-4">
+            <Figure label="Problems solved" value={String(summary.problemsSolved)} hint={`${summary.attemptsSolved} solves in total`} />
+            <Figure
+              label="Solved blind"
+              value={summary.cleanRate === null ? "–" : `${Math.round(summary.cleanRate * 100)}%`}
+              hint="without opening a solution first"
+            />
+            <Figure label="Median solve time" value={duration(summary.medianSolveMs)} hint="active time, pauses excluded" />
+            <Figure label="Coming up this week" value={String(view.upcoming.length)} hint="re-solves due in the next 7 days" />
+          </section>
 
           {view.topics.length > 0 && (
-            <Card title="Topics" note="Slowest first, by median time to Accepted">
+            <Section title="Topics" note="Slowest first, by median time to Accepted.">
               <GroupTable rows={view.topics} label="Topic" />
-            </Card>
+            </Section>
           )}
 
           {view.difficulties.length > 0 && (
-            <Card title="By difficulty">
+            <Section title="By difficulty">
               <GroupTable rows={view.difficulties} label="Difficulty" />
-            </Card>
+            </Section>
           )}
 
-          <Card title="Recent attempts">
+          <Section title="Recent attempts" note="↻ marks a scheduled re-solve.">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-slate-400">
+                  <tr className="text-left text-[13px] text-muted">
                     <th className="pb-2 font-medium">Started</th>
                     <th className="pb-2 font-medium">Problem</th>
                     <th className="pb-2 font-medium">Result</th>
@@ -401,35 +416,35 @@ export default function Dashboard() {
                 </thead>
                 <tbody>
                   {view.recent.map((attempt) => (
-                    <tr key={`${attempt.slug}-${attempt.id}`} className="border-t border-slate-800">
-                      <td className="py-2 pr-3 whitespace-nowrap text-slate-400">
+                    <tr key={`${attempt.slug}-${attempt.id}`} className="border-t border-ink-700/70">
+                      <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
                         {new Date(attempt.id).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                        {attempt.review && <span className="ml-1.5 text-xs text-violet-300" title="Scheduled re-solve">↻</span>}
+                        {attempt.review && <span className="ml-1.5 text-tape-hi" title="Scheduled re-solve">↻</span>}
                       </td>
-                      <td className="py-2 pr-3">
-                        <a href={problemUrl(attempt.slug)} target="_blank" rel="noreferrer" className="hover:underline">
+                      <td className="py-2.5 pr-3">
+                        <a href={problemUrl(attempt.slug)} target="_blank" rel="noreferrer" className="hover:text-tape-hi hover:underline">
                           {attempt.title}
                         </a>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td className="py-2.5 pr-3">
                         <Outcome outcome={attempt.outcome} />
                       </td>
-                      <td className="py-2 text-right tabular-nums">{duration(attempt.solveMs)}</td>
-                      <td className="py-2 text-right tabular-nums">{attempt.wrongSubmissions ?? "–"}</td>
+                      <td className="py-2.5 text-right tabular-nums">{duration(attempt.solveMs)}</td>
+                      <td className="py-2.5 text-right tabular-nums">{attempt.wrongSubmissions ?? "–"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </Card>
+          </Section>
         </>
       )}
 
       <SupportCard highlight={highlightSupport} />
 
-      <Card title="Your data">
+      <Section title="Your data">
         <DataControls />
-      </Card>
+      </Section>
     </div>
   );
 }

@@ -26,7 +26,7 @@ function QrCode({ text, label }: { text: string; label: string }) {
     >
       <rect width={total} height={total} fill="#ffffff" />
       {cells.dark.map(([r, c]) => (
-        <rect key={`${r}-${c}`} x={c + quiet} y={r + quiet} width={1} height={1} fill="#0f172a" />
+        <rect key={`${r}-${c}`} x={c + quiet} y={r + quiet} width={1} height={1} fill="#0E1726" />
       ))}
     </svg>
   );
@@ -50,12 +50,10 @@ export default function SupportCard({ highlight }: { highlight: boolean }) {
   return (
     <section
       id="support"
-      className={`rounded-2xl border p-5 transition-colors ${
-        highlight ? "border-violet-400 bg-violet-950/40" : "border-slate-800 bg-slate-900"
-      }`}
+      className={`border-t pt-6 transition-colors ${highlight ? "border-tape" : "border-ink-700"}`}
     >
-      <h2 className="text-base font-semibold">Support this project</h2>
-      <p className="mt-1 max-w-prose text-sm text-slate-400">
+      <h2 className="font-display text-[28px] leading-tight font-bold">Support this project</h2>
+      <p className="mt-4 max-w-prose text-[15px] text-soft">
         {APP_NAME} is free, has no ads and never collects your data. If it's helping your practice,
         you can chip in to keep it maintained when LeetCode changes things.
       </p>
@@ -67,11 +65,11 @@ export default function SupportCard({ highlight }: { highlight: boolean }) {
               href={SUPPORT.githubSponsorsUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-white"
+              className="inline-flex items-center gap-2 rounded-lg bg-paper px-4 py-2 text-sm font-bold text-ink-900 hover:bg-white"
             >
               <span aria-hidden="true">♥</span> Sponsor on GitHub
             </a>
-            <p className="mt-2 text-xs text-slate-500">Cards, worldwide. One-time or monthly.</p>
+            <p className="mt-2 text-[13px] text-muted">Cards, worldwide. One-time or monthly.</p>
           </div>
         )}
 
@@ -80,12 +78,12 @@ export default function SupportCard({ highlight }: { highlight: boolean }) {
             <QrCode text={upi} label={`UPI QR code for ${SUPPORT.upiId}`} />
             <div className="text-sm">
               <p className="font-semibold">Pay with UPI</p>
-              <p className="mt-1 text-xs text-slate-400">Scan with any UPI app, or copy the ID.</p>
+              <p className="mt-1 text-[13px] text-muted">Scan with any UPI app, or copy the ID.</p>
               <div className="mt-3 flex items-center gap-2">
-                <code className="rounded bg-slate-800 px-2 py-1 text-xs">{SUPPORT.upiId}</code>
+                <code className="rounded bg-ink-800 px-2 py-1 text-[13px]">{SUPPORT.upiId}</code>
                 <button
                   onClick={copyUpi}
-                  className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
+                  className="rounded border border-ink-700 px-2 py-1 text-[13px] font-semibold text-soft hover:border-muted hover:text-paper"
                 >
                   {copied ? "Copied" : "Copy"}
                 </button>

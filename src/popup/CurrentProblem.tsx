@@ -63,8 +63,9 @@ export default function CurrentProblem({ settings }: { settings: UserSettings })
 
   let status: string;
   if (!problem) status = "Open a LeetCode problem to see its timer here.";
-  else if (!settings.enabled) status = "The extension is turned off.";
+  else if (!settings.enabled) status = "No Peek is turned off.";
   else if (!session) status = "Not started. Click “Start solving” on the problem page.";
+  else if (session.solvedAt) status = `Solved in ${formatRemaining(session.elapsedMs)}. Solutions are open.`;
   else if (!locked) status = session.revealedEarly ? "Solutions revealed early" : "Solutions unlocked";
   else if (paused) status = session.pausedBy === "auto" ? "Paused while the tab was hidden" : "Paused";
   else status = "until solutions unlock";
@@ -84,24 +85,28 @@ export default function CurrentProblem({ settings }: { settings: UserSettings })
     void restartSession(problem.slug);
   };
 
+  const timing = settings.enabled && locked;
   return (
-    <div
-      className={`mt-4 rounded-lg border bg-slate-800 p-3 ${
-        paused && locked ? "border-amber-500" : "border-slate-700"
-      }`}
-    >
-      {problem && <p className="truncate text-sm font-semibold">{problem.title}</p>}
-      {settings.enabled && locked && (
-        <p className={`mt-1 text-3xl font-bold tabular-nums ${paused ? "text-amber-300" : ""}`}>
+    <section aria-label="Current problem" className="px-5 pt-4 pb-5">
+      {problem && <p className="truncate text-[15px] font-semibold">{problem.title}</p>}
+      {timing && (
+        <p
+          className={`mt-1 font-display text-6xl leading-none font-extrabold tabular-nums ${
+            paused ? "text-hold" : "text-tape-hi"
+          }`}
+        >
           {formatRemaining(ms)}
         </p>
       )}
-      <p className={`text-xs ${locked ? "text-slate-400" : "mt-1 text-slate-300"}`}>{status}</p>
+      <p className={`text-sm ${timing ? "mt-1 text-muted" : "mt-1 text-soft"}`}>{status}</p>
 
-      {settings.enabled && locked && (
-        <div className="mt-3 flex gap-2">
-          <button className="flex-1 rounded bg-slate-700 p-1.5 text-sm hover:bg-slate-600" onClick={togglePause}>
-            <span className="inline-flex items-center gap-1.5">
+      {timing && (
+        <div className="mt-4 flex gap-2">
+          <button
+            className="flex-1 rounded-lg border border-ink-700 bg-ink-800 py-2 text-sm font-semibold hover:border-muted"
+            onClick={togglePause}
+          >
+            <span className="inline-flex items-center gap-2">
               <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                 {paused ? (
                   <path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7z" fill="currentColor" />
@@ -116,16 +121,16 @@ export default function CurrentProblem({ settings }: { settings: UserSettings })
             </span>
           </button>
           <button
-            className={`flex-1 rounded p-1.5 text-sm ${
-              confirmRestart ? "bg-red-900 text-red-200" : "bg-slate-700 hover:bg-slate-600"
+            className={`flex-1 rounded-lg border py-2 text-sm font-semibold ${
+              confirmRestart ? "border-stop text-stop" : "border-ink-700 bg-ink-800 hover:border-muted"
             }`}
             onClick={restart}
             title="Put the full think time back. Your code is not touched."
           >
-            {confirmRestart ? "Click to confirm" : "↺ Restart"}
+            {confirmRestart ? "Click again to restart" : "Restart timer"}
           </button>
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -21,6 +21,9 @@ Solved problems come back for a **blind re-solve** on a schedule:
 | --- | --- |
 | Solved without peeking | 3 days, then 7, 14, 30, 60 and 120 days |
 | Peeked before solving (solved or not) | tomorrow, and the ladder starts over |
+| Solved without peeking, before it was due (extra practice) | no change to the schedule |
+
+You don't have to wait for the due date: after solving, click **Practice again** on the corner badge to lock the solutions and start a new blind attempt right away.
 
 Opening a due problem says so on the start card. The toolbar icon shows how many problems are due when you're not on a problem page.
 

@@ -12,6 +12,8 @@ import CurrentProblem from "./CurrentProblem";
 import DueSummary from "./DueSummary";
 import { openDashboard } from "./openDashboard";
 import { hasSupportLinks } from "../shared/support";
+import Mark from "../shared/ui/Mark";
+import Toggle from "../shared/ui/Toggle";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -54,88 +56,82 @@ export default function Popup() {
   };
 
   return (
-    <div className="w-[350px] p-5 bg-slate-900 text-white">
-      <h1 className="text-xl font-bold">No Peek: Solution Lock & Timer for LeetCode</h1>
+    <div className="w-[360px] bg-ink-900 text-paper">
+      <header className="px-5 pt-5">
+        <Mark />
+      </header>
 
       {loaded && <CurrentProblem settings={savedSettings} />}
       <DueSummary />
 
-      <label className="mt-5 flex justify-between items-center">
-        <span>Enabled</span>
-        <input
-          type="checkbox"
+      <section aria-label="Settings" className="space-y-4 border-t border-ink-700 px-5 py-5">
+        <Toggle
+          label="Lock solutions on LeetCode"
           checked={settings.enabled}
           disabled={!loaded}
-          onChange={(e) => update({ enabled: e.target.checked })}
+          onChange={(enabled) => update({ enabled })}
         />
-      </label>
-
-      <label className="mt-4 flex justify-between items-center">
-        <span>Strict mode</span>
-        <input
-          type="checkbox"
+        <Toggle
+          label="Strict mode"
+          hint={
+            settings.strictMode
+              ? "No way to reveal solutions before the timer ends."
+              : "A “Reveal anyway” button appears on locked sections."
+          }
           checked={settings.strictMode}
           disabled={!loaded || !settings.enabled}
-          onChange={(e) => update({ strictMode: e.target.checked })}
+          onChange={(strictMode) => update({ strictMode })}
         />
-      </label>
-      <p className="mt-1 text-xs text-slate-400">
-        {settings.strictMode
-          ? "No way to reveal solutions before the timer ends."
-          : "A “Reveal anyway” button appears on locked sections."}
-      </p>
-
-      <label className="mt-4 flex justify-between items-center">
-        <span>Reset code on start</span>
-        <input
-          type="checkbox"
+        <Toggle
+          label="Reset code on start"
+          hint="A fresh attempt starts from the default template, like the editor’s Reset button. If the editor already has code, you’re asked first. Your LeetCode submissions aren’t affected."
           checked={settings.resetCode}
           disabled={!loaded || !settings.enabled}
-          onChange={(e) => update({ resetCode: e.target.checked })}
+          onChange={(resetCode) => update({ resetCode })}
         />
-      </label>
-      <p className="mt-1 text-xs text-slate-400">
-        Starting a fresh attempt replaces your saved code with the default template, like the
-        editor’s Reset button. If the editor already has code, you’re asked first. Your
-        submissions on LeetCode are not affected.
-      </p>
 
-      <label className="mt-4 block">
-        <span>Think time (minutes)</span>
-        <input
-          className="w-full mt-2 p-2 text-black rounded bg-white"
-          type="number"
-          inputMode="numeric"
-          min={MIN_THINK_TIME}
-          max={MAX_THINK_TIME}
-          value={thinkTimeInput}
-          disabled={!loaded || !settings.enabled}
-          onChange={(e) => {
-            setThinkTimeInput(e.target.value);
-            setSaveState("idle");
-          }}
-        />
-      </label>
-      <p className="mt-1 text-xs text-slate-400">
-        Between {MIN_THINK_TIME} and {MAX_THINK_TIME}. Changes apply to open tabs immediately.
-      </p>
+        <div className={!loaded || !settings.enabled ? "opacity-50" : ""}>
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-[15px] font-semibold">Think time</span>
+            <span className="flex items-center gap-2 text-sm text-soft">
+              <input
+                className="w-16 rounded-md border border-ink-700 bg-ink-800 px-2 py-1.5 text-right font-display text-xl font-bold text-paper tabular-nums focus:border-tape focus:outline-none"
+                type="number"
+                inputMode="numeric"
+                min={MIN_THINK_TIME}
+                max={MAX_THINK_TIME}
+                value={thinkTimeInput}
+                disabled={!loaded || !settings.enabled}
+                onChange={(e) => {
+                  setThinkTimeInput(e.target.value);
+                  setSaveState("idle");
+                }}
+              />
+              minutes
+            </span>
+          </label>
+          <p className="mt-1 text-[13px] leading-snug text-muted">
+            Between {MIN_THINK_TIME} and {MAX_THINK_TIME}. Changes reach open tabs right away.
+          </p>
+        </div>
 
-      <button
-        className="mt-6 w-full bg-green-600 p-2 rounded disabled:opacity-50"
-        onClick={handleSave}
-        disabled={!loaded || saveState === "saving"}
-      >
-        {saveState === "saved" ? "Saved ✓" : saveState === "saving" ? "Saving…" : "Save settings"}
-      </button>
-      {saveState === "error" && (
-        <p className="mt-2 text-xs text-red-400">Couldn’t save. Try again.</p>
-      )}
+        <button
+          className="w-full rounded-lg bg-tape py-2.5 text-[15px] font-bold text-tape-ink hover:bg-tape-hi disabled:opacity-50"
+          onClick={handleSave}
+          disabled={!loaded || saveState === "saving"}
+        >
+          {saveState === "saved" ? "Settings saved" : saveState === "saving" ? "Saving…" : "Save settings"}
+        </button>
+        {saveState === "error" && (
+          <p className="text-[13px] text-stop" role="alert">Couldn’t save your settings. Try again.</p>
+        )}
+      </section>
 
       {hasSupportLinks() && (
-        <p className="mt-4 border-t border-slate-800 pt-3 text-center text-xs text-slate-400">
+        <p className="border-t border-ink-700 px-5 py-3 text-[13px] text-muted">
           Free and ad-free.{" "}
-          <button className="text-violet-300 hover:underline" onClick={() => openDashboard("#support")}>
-            ♥ Support this project
+          <button className="font-semibold text-tape-hi hover:underline" onClick={() => openDashboard("#support")}>
+            Support this project
           </button>
         </p>
       )}

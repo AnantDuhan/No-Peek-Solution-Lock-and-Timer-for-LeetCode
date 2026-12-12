@@ -4,7 +4,8 @@
  * Each problem sits on a ladder of intervals. A clean solve (Accepted without
  * opening any solution section first) moves it up one rung; peeking, whether
  * you then solved it or gave up, drops it to the bottom so it comes back
- * tomorrow.
+ * tomorrow. A clean solve before the problem is due (extra practice) leaves
+ * the schedule unchanged.
  */
 
 export const LADDER_DAYS = [1, 3, 7, 14, 30, 60, 120] as const;
@@ -58,6 +59,11 @@ export function scheduleAfter(
 ): ReviewState {
   const current = review ?? { step: -1, dueAt: null };
   if (outcome === "unfinished") return { ...current, step: Math.max(0, current.step), dueAt: current.dueAt };
+
+  // Extra practice before the re-solve date: a clean solve so soon after the
+  // last one says little about long-term recall, so the schedule stays as it
+  // is. (Peeking still brings it back tomorrow, below.)
+  if (outcome === "clean" && current.step >= 0 && current.dueAt !== null && current.dueAt > now) return current;
 
   // Peeking always brings it back tomorrow.
   const step = outcome === "clean" ? Math.min(current.step + 1, LADDER_DAYS.length - 1) : 0;

@@ -1,14 +1,61 @@
 @import "tailwindcss";
 
+/* Tokens: keep in step with src/shared/theme.ts, which the on-page UI uses. */
+@theme {
+  --color-tape: #4A93DD;
+  --color-tape-hi: #7AB1E8;
+  --color-tape-ink: #0A1F3A;
+  --color-ink-900: #0E1726;
+  --color-ink-800: #162236;
+  --color-ink-700: #24324A;
+  --color-muted: #8494AD;
+  --color-soft: #C3CDDB;
+  --color-paper: #EDF1F6;
+  --color-go: #4CC38A;
+  --color-hold: #F0B44C;
+  --color-stop: #F0626B;
+
+  --font-display: "NP Big Shoulders", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-sans: "NP Atkinson", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@font-face {
+  font-family: "NP Big Shoulders";
+  src: url("/fonts/big-shoulders.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "NP Atkinson";
+  src: url("/fonts/atkinson-hyperlegible-next.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 body {
   margin: 0;
   min-width: 320px;
+  background: var(--color-ink-900);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+}
 
-  background: #0f172a;
+:focus-visible {
+  outline: 2px solid var(--color-tape-hi);
+  outline-offset: 2px;
+}
 
-  color: white;
-
-  font-family:
-    Inter,
-    sans-serif;
+@layer components {
+  /* A strip of painter's tape: anything locked, and the No Peek mark, wears it. */
+  .tape {
+    background:
+      repeating-linear-gradient(90deg, rgb(255 255 255 / .07) 0 1px, transparent 1px 4px),
+      linear-gradient(180deg, rgb(255 255 255 / .14), rgb(255 255 255 / 0) 40%, rgb(0 0 0 / .06)),
+      var(--color-tape);
+    color: var(--color-tape-ink);
+    clip-path: polygon(0px 0%, 4px 12.5%, 1px 25%, 5px 37.5%, 0px 50%, 3px 62.5%, 1px 75%, 5px 87.5%, 0px 100%,
+      calc(100% - 1px) 100%, calc(100% - 3px) 87.5%, calc(100% - 0px) 75%, calc(100% - 5px) 62.5%,
+      calc(100% - 1px) 50%, calc(100% - 4px) 37.5%, calc(100% - 0px) 25%, calc(100% - 5px) 12.5%, calc(100% - 1px) 0%);
+  }
 }
