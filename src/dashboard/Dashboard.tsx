@@ -25,6 +25,7 @@ import {
 import { formatRemaining } from "../shared/timing";
 import SupportCard from "./SupportCard";
 import Mark from "../shared/ui/Mark";
+import RandomPicker from "../shared/ui/RandomPicker";
 
 const problemUrl = (slug: string) => `https://leetcode.com/problems/${slug}/`;
 
@@ -292,12 +293,18 @@ export default function Dashboard() {
       </header>
 
       {empty ? (
-        <Section title="Nothing here yet">
-          <p className="max-w-prose text-[15px] text-soft">
-            Open a problem on LeetCode and click <strong className="text-paper">Start solving</strong>. Every attempt is
-            recorded here: how long you took, whether you peeked at a solution first, and when to solve it again blind.
-          </p>
-        </Section>
+        <>
+          <Section title="Nothing here yet">
+            <p className="max-w-prose text-[15px] text-soft">
+              Open a problem on LeetCode and click <strong className="text-paper">Start solving</strong>. Every attempt
+              is recorded here: how long you took, whether you peeked at a solution first, and when to solve it again
+              blind.
+            </p>
+          </Section>
+          <Section title="Random problem" note="Not sure where to start? Get a random free problem. Premium problems are skipped.">
+            <RandomPicker layout="dashboard" />
+          </Section>
+        </>
       ) : (
         <>
           <Section
@@ -377,6 +384,13 @@ export default function Dashboard() {
                 </ul>
               </details>
             )}
+          </Section>
+
+          <Section
+            title="Random problem"
+            note="Picks from your weakest topics unless you choose one. Premium problems are skipped."
+          >
+            <RandomPicker layout="dashboard" />
           </Section>
 
           <section aria-label="Summary" className="grid grid-cols-2 gap-x-8 gap-y-6 border-t border-ink-700 pt-6 md:grid-cols-4">

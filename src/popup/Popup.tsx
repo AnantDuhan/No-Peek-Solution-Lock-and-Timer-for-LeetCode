@@ -14,6 +14,7 @@ import { openDashboard } from "./openDashboard";
 import { hasSupportLinks } from "../shared/support";
 import Mark from "../shared/ui/Mark";
 import Toggle from "../shared/ui/Toggle";
+import RandomPicker from "../shared/ui/RandomPicker";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -63,6 +64,11 @@ export default function Popup() {
 
       {loaded && <CurrentProblem settings={savedSettings} />}
       <DueSummary />
+
+      <section aria-label="Random problem" className="border-t border-ink-700 px-5 py-5">
+        <h2 className="mb-3 text-[15px] font-semibold">Random problem</h2>
+        <RandomPicker layout="popup" />
+      </section>
 
       <section aria-label="Settings" className="space-y-4 border-t border-ink-700 px-5 py-5">
         <Toggle
