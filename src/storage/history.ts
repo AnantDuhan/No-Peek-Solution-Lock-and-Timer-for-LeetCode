@@ -1,8 +1,14 @@
 import { outcomeOf, scheduleAfter, type Attempt, type ReviewState } from "../shared/review";
+import { mergeHistories } from "./syncCodec";
 
 /**
  * Practice history: every attempt per problem plus its re-solve schedule.
- * Stored only in chrome.storage.local on this device; nothing is uploaded.
+ *
+ * Kept in chrome.storage.local. With history sync on, the background worker
+ * (background/sync.ts) also mirrors it through chrome.storage.sync and keeps
+ * what other computers sent under "syncRemote". Readers see both merged;
+ * writers save the merged result as this computer's own history, so only the
+ * background worker ever writes "syncRemote".
  */
 
 export interface ProblemMeta {
@@ -23,8 +29,18 @@ export type History = Record<string, ProblemRecord>;
 
 interface HistoryStorage {
   history?: History;
+  /** History received from other computers through chrome.storage.sync. */
+  syncRemote?: History;
+  syncState?: SyncState;
   flags?: Flags;
 }
+
+export interface SyncState {
+  /** Epoch ms history was last deleted, here or on another computer. */
+  clearedAt?: number;
+}
+
+const HISTORY_KEYS: (keyof HistoryStorage)[] = ["history", "syncRemote", "syncState"];
 
 export interface Flags {
   /** The one-time thank-you after the 10th solved problem was shown. */
@@ -35,8 +51,21 @@ export interface Flags {
 const MAX_ATTEMPTS_PER_PROBLEM = 50;
 
 export async function getHistory(): Promise<History> {
-  const result = await chrome.storage.local.get<HistoryStorage>("history");
-  return result.history ?? {};
+  const result = await chrome.storage.local.get<HistoryStorage>(HISTORY_KEYS);
+  return mergeHistories(result.history ?? {}, result.syncRemote ?? {}, result.syncState?.clearedAt ?? 0);
+}
+
+/** This computer's own history, without what other computers sent. */
+export async function getLocalHistory(): Promise<History> {
+  return (await chrome.storage.local.get<HistoryStorage>("history")).history ?? {};
+}
+
+export async function getSyncState(): Promise<SyncState> {
+  return (await chrome.storage.local.get<HistoryStorage>("syncState")).syncState ?? {};
+}
+
+export async function setSyncState(state: SyncState): Promise<void> {
+  await chrome.storage.local.set<HistoryStorage>({ syncState: state });
 }
 
 async function setHistory(history: History): Promise<void> {
@@ -129,12 +158,14 @@ export function setRetired(slug: string, retired: boolean): Promise<void> {
   return update((history) => {
     const record = history[slug];
     if (!record) return;
-    record.review = { ...(record.review ?? { step: 0, dueAt: null }), retired };
+    record.review = { ...(record.review ?? { step: 0, dueAt: null }), retired, changedAt: Date.now() };
     if (!retired && record.review.dueAt === null) record.review.dueAt = Date.now();
   });
 }
 
-export function clearHistory(): Promise<void> {
+/** Deletes all history. With sync on, other computers delete it too. */
+export async function clearHistory(): Promise<void> {
+  await setSyncState({ ...(await getSyncState()), clearedAt: Date.now() });
   return update((history) => {
     for (const slug of Object.keys(history)) delete history[slug];
   });
@@ -174,7 +205,7 @@ export async function exportHistory(): Promise<string> {
 
 export function onHistoryChanged(listener: () => void): () => void {
   const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-    if (area === "local" && changes.history) listener();
+    if (area === "local" && (changes.history || changes.syncRemote || changes.syncState)) listener();
   };
   chrome.storage.onChanged.addListener(handler);
   return () => chrome.storage.onChanged.removeListener(handler);

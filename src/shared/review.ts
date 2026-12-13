@@ -35,6 +35,8 @@ export interface ReviewState {
   dueAt: number | null;
   /** True when the user chose "Stop reviewing". */
   retired?: boolean;
+  /** Epoch ms this state was last decided; the newest wins when computers sync. */
+  changedAt?: number;
 }
 
 export function outcomeOf(attempt: Attempt): AttemptOutcome {
@@ -72,6 +74,7 @@ export function scheduleAfter(
   return {
     step: effective,
     dueAt: now + LADDER_DAYS[effective] * DAY_MS,
+    changedAt: now,
     ...(current.retired ? { retired: true } : {}),
   };
 }

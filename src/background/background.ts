@@ -2,6 +2,9 @@ import type { ExtensionMessage } from "../shared/messages";
 import { APP_NAME, FULL_NAME } from "../shared/brand";
 import { dueProblems } from "../shared/stats";
 import { getHistory } from "../storage/history";
+import { startHistorySync } from "./sync";
+
+startHistorySync();
 
 const BADGE_COLORS = {
   locked: "#374151",
@@ -16,7 +19,7 @@ const DUE_COLOR = "#7c3aed";
 chrome.runtime.onInstalled.addListener(() => void updateDueBadge());
 chrome.runtime.onStartup.addListener(() => void updateDueBadge());
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.history) void updateDueBadge();
+  if (area === "local" && (changes.history || changes.syncRemote)) void updateDueBadge();
 });
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, sender) => {

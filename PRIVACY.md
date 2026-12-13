@@ -1,8 +1,8 @@
 # Privacy Policy: No Peek: Solution Lock & Timer for LeetCode
 
-Last updated: 25 October 2026
+Last updated: 13 December 2026
 
-No Peek handles some data to work, and all of it stays in your browser. Nothing is sent to the developer or to any third party, and nothing is sold or shared. The only requests the extension makes go to LeetCode itself.
+No Peek handles some data to work, and all of it stays in your browser and, if you use Chrome sync, in your own Chrome profile. Nothing is sent to the developer or to any third party, and nothing is sold or shared. The only requests the extension makes go to LeetCode itself.
 
 In the Chrome Web Store's terms, the extension handles:
 
@@ -20,13 +20,15 @@ All data stays in your browser:
 | --- | --- | --- |
 | Your settings (enabled, strict mode, reset code on start, think time) | `chrome.storage.sync` | So your settings follow your Chrome profile. Chrome syncs this through your Google account, like any extension's settings. |
 | For each problem you start: its URL name (for example `two-sum`), when you started, solving time so far, and whether it is paused | `chrome.storage.local`, on this device only | So the timer survives reloads, second tabs and switching problems. Entries are deleted automatically after 24 hours. |
-| Your practice history: for each problem you attempt, its number, title, difficulty and topic tags; for each attempt, when it started, how long you took, how many wrong submissions came before Accepted, and whether you opened a solution section first; and when the problem is next due for a re-solve | `chrome.storage.local`, on this device only | To show your dashboard and schedule blind re-solves. It stays until you delete it from the dashboard or uninstall the extension. |
+| Your practice history: for each problem you attempt, its number, title, difficulty and topic tags; for each attempt, when it started, how long you took, how many wrong submissions came before Accepted, and whether you opened a solution section first; and when the problem is next due for a re-solve | `chrome.storage.local`, and also `chrome.storage.sync` while **Sync history across my computers** is on (the default) | To show your dashboard and schedule blind re-solves. With sync on, Chrome carries it through your Google account to your other computers signed in to the same Chrome profile, the same way it syncs your settings; the developer never receives it. Turn sync off on the dashboard to remove the synced copy. It stays until you delete it from the dashboard (which deletes it on every synced computer) or uninstall the extension. |
 
 ## What the extension does on leetcode.com
 
-The extension runs only on `leetcode.com`. It does not run on any other site. All requests below go only to LeetCode's own server (`leetcode.com/graphql`), from inside the LeetCode page, with your existing LeetCode session, exactly like the site's own requests.
+The extension runs only on `leetcode.com`. It does not run on any other site. All requests below go only to LeetCode's own server (`leetcode.com/graphql`), with your existing LeetCode session, exactly like the site's own requests. Most are made from inside the LeetCode page; the random problem picker asks from the popup or dashboard.
 
 **When you start a problem**, the extension requests the problem's number, title, difficulty and topic tags, for your practice history.
+
+**When you click Pick a problem** in the popup or dashboard, the extension requests a page of LeetCode's problem list (problem numbers, titles, difficulty, topic tags, whether a problem is premium, and whether your LeetCode account has solved it), filtered by the difficulty and topic you chose. Nothing about you is sent beyond your normal LeetCode session.
 
 **When you press Submit**, the extension reads your recent submissions for that problem (their status, such as "Accepted" or "Wrong Answer", and their time) to detect when you solved it. It never reads the code of your submissions and never changes them.
 

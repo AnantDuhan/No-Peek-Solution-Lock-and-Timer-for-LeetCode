@@ -27,13 +27,13 @@ You don't have to wait for the due date: after solving, click **Practice again**
 
 Opening a due problem says so on the start card. The toolbar icon shows how many problems are due when you're not on a problem page.
 
-**Dashboard** (popup → Dashboard): the re-solve queue, your slowest topics, stats by difficulty, recent attempts, and export/import of your history.
+**Dashboard** (popup → Open dashboard): the re-solve queue, a random problem picker that favours your weakest topics, your slowest topics, stats by difficulty, recent attempts, history sync, and export/import.
 
 How a solve is detected: when you press Submit (or Cmd/Ctrl+Enter), the extension checks your submission list for that problem on LeetCode for up to two minutes. Run never counts.
 
 ## Where the timer shows
 
-- **On the page:** a pill in the bottom-right corner, e.g. `🔒 Solutions unlock in 24:13`, with pause (⏸/▶) and restart (↺) buttons.
+- **On the page:** a strip of blue tape in the bottom-right corner showing the time left, e.g. `24:13 until solutions unlock`, with pause (⏸/▶) and restart (↺) buttons. It turns amber while paused. After you solve, it shows your solve time and a **Practice again** button.
 - **On the toolbar icon:** minutes left, e.g. `25m` (amber while paused), then a green `✓` once unlocked. Pin the extension (puzzle-piece menu → pin) to keep it visible.
 - **In the popup:** click the icon for a live countdown for the problem in the current tab, with Pause and Restart buttons.
 
@@ -136,7 +136,7 @@ node scripts/render-icons.mjs
 
 That's all. The code reset runs in the page through a content script declared with `world: "MAIN"`, which needs no extra permission. Because the extension can't inject into tabs that were already open, reload open LeetCode tabs after installing or updating.
 
-Settings sync through your Chrome account like any extension's synced settings. Your practice history stays in this browser (export it from the dashboard to back it up). Nothing is sent anywhere else.
+Settings and practice history sync through Chrome sync, so your history appears on every computer signed in to the same Chrome profile (turn this off on the dashboard). Chrome's sync space fits roughly 400 problems; beyond that the most recently practised ones sync and the rest stay on the computer they were practised on. Export and import on the dashboard still work for browsers that don't share your profile. Nothing is sent to the developer.
 
 ## Tech
 

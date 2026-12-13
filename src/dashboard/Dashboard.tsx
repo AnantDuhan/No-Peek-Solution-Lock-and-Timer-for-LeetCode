@@ -26,6 +26,7 @@ import { formatRemaining } from "../shared/timing";
 import SupportCard from "./SupportCard";
 import Mark from "../shared/ui/Mark";
 import RandomPicker from "../shared/ui/RandomPicker";
+import SyncControls from "./SyncControls";
 
 const problemUrl = (slug: string) => `https://leetcode.com/problems/${slug}/`;
 
@@ -199,14 +200,15 @@ function DataControls() {
     }
     setConfirmDelete(false);
     await clearHistory();
-    setMessage("History deleted.");
+    setMessage("History deleted, on every computer that syncs it.");
   };
 
   const button = "rounded-lg border border-ink-700 px-3 py-1.5 text-sm font-semibold text-paper hover:border-muted";
   return (
     <div>
-      <p className="max-w-prose text-[15px] text-soft">
-        Your history is stored only in this browser. Export it to keep a backup or move it to another computer.
+      <SyncControls />
+      <p className="mt-5 max-w-prose text-[15px] text-soft">
+        Export a file to keep your own backup, or to move history to a browser that doesn't share your Chrome profile.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button className={button} onClick={doExport}>Export</button>

@@ -10,6 +10,11 @@ export interface UserSettings {
    * problem with LeetCode's default template, like clicking Reset.
    */
   resetCode: boolean;
+  /**
+   * When true, practice history follows you to every computer signed in to
+   * the same Chrome profile (through chrome.storage.sync).
+   */
+  syncHistory: boolean;
 }
 
 export const MIN_THINK_TIME = 1;
@@ -20,6 +25,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   strictMode: true,
   thinkTime: 30,
   resetCode: true,
+  syncHistory: true,
 };
 
 interface SettingsStorage {
@@ -40,6 +46,7 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     strictMode: Boolean(merged.strictMode),
     thinkTime: clampThinkTime(merged.thinkTime),
     resetCode: Boolean(merged.resetCode),
+    syncHistory: Boolean(merged.syncHistory),
   };
 }
 
