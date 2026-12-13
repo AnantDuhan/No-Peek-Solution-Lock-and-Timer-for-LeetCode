@@ -15,6 +15,11 @@ export interface UserSettings {
    * the same Chrome profile (through chrome.storage.sync).
    */
   syncHistory: boolean;
+  /**
+   * When true, the problem's topic tags and LeetCode's hints stay closed until
+   * half the think time has passed, and hints then open one at a time.
+   */
+  gateHints: boolean;
 }
 
 export const MIN_THINK_TIME = 1;
@@ -26,6 +31,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   thinkTime: 30,
   resetCode: true,
   syncHistory: true,
+  gateHints: true,
 };
 
 interface SettingsStorage {
@@ -47,6 +53,7 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
     thinkTime: clampThinkTime(merged.thinkTime),
     resetCode: Boolean(merged.resetCode),
     syncHistory: Boolean(merged.syncHistory),
+    gateHints: Boolean(merged.gateHints),
   };
 }
 

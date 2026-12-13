@@ -18,11 +18,22 @@ export interface ProblemMeta {
   topics: string[];
 }
 
+export interface ProblemNote {
+  /** "What was the trick?", in the user's words. */
+  text: string;
+  /** Epoch ms it was written; the newest wins when computers sync. */
+  at: number;
+}
+
+/** Notes sync, and Chrome's sync space is small: keep them to a line. */
+export const NOTE_MAX = 140;
+
 export interface ProblemRecord {
   slug: string;
   meta?: ProblemMeta;
   attempts: Attempt[];
   review?: ReviewState;
+  note?: ProblemNote;
 }
 
 export type History = Record<string, ProblemRecord>;
@@ -127,6 +138,32 @@ export function recordPeek(slug: string, attemptId: number, at: number): Promise
   });
 }
 
+/**
+ * One of LeetCode's hints was opened during the attempt. A solve after it
+ * counts as "solved with hints" rather than blind.
+ */
+export function recordHint(slug: string, attemptId: number, hint: number, at: number): Promise<void> {
+  return update((history) => {
+    const record = recordFor(history, slug);
+    const attempt = attemptFor(record, attemptId);
+    if (attempt.solvedAt !== undefined) return;
+    attempt.hintedAt ??= at;
+    attempt.hintsUsed = Math.max(attempt.hintsUsed ?? 0, hint);
+  });
+}
+
+/**
+ * Saves the problem's "what was the trick?" note. Empty text clears it; the
+ * empty note is kept (with its time) so the clearing syncs to other computers.
+ */
+export function saveNote(slug: string, text: string): Promise<void> {
+  const trimmed = text.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
+  return update((history) => {
+    const record = recordFor(history, slug);
+    record.note = { text: trimmed, at: Date.now() };
+  });
+}
+
 export interface SolveResult {
   record: ProblemRecord;
   attempt: Attempt;
@@ -184,6 +221,9 @@ export function importHistory(incoming: unknown): Promise<number> {
       if (!Array.isArray(record?.attempts)) continue;
       const target = recordFor(history, slug);
       target.meta ??= record.meta;
+      if (record.note && typeof record.note.text === "string" && (!target.note || record.note.at > target.note.at)) {
+        target.note = { text: record.note.text.slice(0, NOTE_MAX), at: record.note.at };
+      }
       for (const attempt of record.attempts) {
         if (typeof attempt?.id !== "number") continue;
         if (!target.attempts.some((a) => a.id === attempt.id)) target.attempts.push(attempt);

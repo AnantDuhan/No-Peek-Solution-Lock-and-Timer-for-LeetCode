@@ -13,13 +13,18 @@ The AI assistant (**Ask Leet**) is locked during think time too.
 
 ## Practice history and blind re-solves
 
-Every attempt is recorded locally: how long you took (pauses excluded), how many wrong submissions came before Accepted, and whether you opened a solution section first.
+Every attempt is recorded: how long you took (pauses excluded), how many wrong submissions came before Accepted, whether you opened a solution section first, and how many of LeetCode's hints you opened.
+
+**Topics and hints:** the problem's topic tags give away the approach, so they stay closed until half the think time has passed. LeetCode's hints then open one at a time, in order.
+
+**"What was the trick?"** After Accepted, a card asks for one line (up to 140 characters) for future you. It stays hidden until you've solved the problem again, then shows up so you can check it against what you just did. On the dashboard it sits behind a "Your note" toggle.
 
 Solved problems come back for a **blind re-solve** on a schedule:
 
 | Result | Next re-solve |
 | --- | --- |
 | Solved without peeking | 3 days, then 7, 14, 30, 60 and 120 days |
+| Solved with LeetCode's hints | the same gap again (3 days the first time) |
 | Peeked before solving (solved or not) | tomorrow, and the ladder starts over |
 | Solved without peeking, before it was due (extra practice) | no change to the schedule |
 
@@ -68,11 +73,12 @@ Leave a value empty to hide that option.
 
 ## Settings
 
-Click the extension icon:
+On the dashboard (the popup's **Settings** link opens it). Each change saves as you make it:
 
 | Setting | What it does |
 | --- | --- |
-| Enabled | Turns the extension on or off. |
+| Lock solutions on LeetCode | Turns the extension on or off. |
+| Hide topics and hints until halfway | On (default): topic tags and hints stay closed for the first half of the think time; hints then open one at a time. |
 | Strict mode | On: no way to unlock early. Off: locked sections show a **Reveal anyway** button (click twice to confirm). |
 | Reset code on start | On (default): a fresh attempt replaces your saved code with the default template, asking first if the editor already has code. |
 | Think time | Minutes before solutions unlock, between 1 and 180. Default 30. |
@@ -88,7 +94,7 @@ npm run build
 
 Then in Chrome open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the `dist` folder.
 
-For development, `npm run dev` rebuilds on change.
+For development, `npm run dev` rebuilds on change. `npm test` runs the tests (Vitest): the re-solve schedule, sync packing and merging, two computers syncing through a fake `chrome.storage`, notes and hints, the picker, and the page detection in `route.ts`. GitHub Actions runs lint, tests and the build on every push.
 
 ## Project structure
 

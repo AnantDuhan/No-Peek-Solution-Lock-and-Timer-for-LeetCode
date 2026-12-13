@@ -13,6 +13,12 @@
  * - The AI assistant opens from a button with aria-label "Ask Leet".
  * - Submit is button[data-e2e-locator="console-submit-button"], shortcut
  *   Cmd/Ctrl+Enter. Run is "console-run-button" and must not count.
+ *
+ * Assumed, not yet verified on leetcode.com (December 2026):
+ * - "Topics" and "Hint 1", "Hint 2"… are expandable rows like Discussion
+ *   (div.group.cursor-pointer whose text starts with that label), the topic
+ *   chips link to /tag/<slug>/, and the "Topics" chip under the title is a
+ *   clickable element whose whole text is "Topics".
  */
 
 export type LockedSection = "Editorial" | "Solutions" | "Submissions" | "Discussion" | "Ask Leet (AI)";
@@ -93,6 +99,33 @@ export function lockedSectionForTarget(target: EventTarget | null): LockedSectio
       return "Discussion";
     }
   }
+  return null;
+}
+
+export type HintTarget = { kind: "topics" } | { kind: "hint"; number: number };
+
+/**
+ * Returns the topic-tag or hint control an interaction target belongs to, or
+ * null. Like lockedSectionForTarget, it walks a few ancestors and never scans.
+ */
+export function hintTargetForTarget(target: EventTarget | null): HintTarget | null {
+  if (!(target instanceof Element)) return null;
+  if (target.closest(".monaco-editor")) return null;
+
+  let el: Element | null = target;
+  for (let i = 0; el && i < MAX_ANCESTORS; i++, el = el.parentElement) {
+    const href = el.getAttribute("href");
+    if (href && safePathname(href).startsWith("/tag/")) return { kind: "topics" };
+    if (el.matches("div.group.cursor-pointer")) {
+      const text = el.textContent?.trim() ?? "";
+      if (/^Topics\b/.test(text)) return { kind: "topics" };
+      const hint = /^Hint\s*(\d+)\b/.exec(text);
+      if (hint) return { kind: "hint", number: Number(hint[1]) };
+      return null;
+    }
+  }
+  const chip = target.closest(".cursor-pointer");
+  if (chip && chip.textContent?.trim() === "Topics") return { kind: "topics" };
   return null;
 }
 

@@ -51,6 +51,9 @@ async function pull(): Promise<void> {
 async function push(): Promise<void> {
   if (!(await enabled())) return;
   try {
+    // Take in what's in sync storage right now first, so this write can't drop
+    // problems another computer pushed since our last pull.
+    await pull();
     const history = await getHistory();
     const { items, synced, total } = packHistory(history);
     const meta: SyncMeta = { v: 1, clearedAt: (await getSyncState()).clearedAt ?? 0 };

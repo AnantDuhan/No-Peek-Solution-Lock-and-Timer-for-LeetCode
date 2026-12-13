@@ -98,7 +98,8 @@ export function weakTopics(history: History): WeakTopic[] {
     const peekShare = peeked / list.length;
     const slowness = overall && medianMs ? Math.min(medianMs / overall, 3) - 1 : 0;
     const confidence = Math.min(list.length, 3) / 3;
-    const score = (peekShare + 0.5 * Math.max(slowness, 0)) * confidence;
+    // Slowness adds at most 0.5, so peeking on most attempts always outranks it.
+    const score = (peekShare + 0.25 * Math.max(slowness, 0)) * confidence;
     const reason =
       peeked > 0
         ? `you peeked on ${peeked} of ${list.length} attempt${list.length === 1 ? "" : "s"}`

@@ -22,6 +22,10 @@ function mergeAttempt(a: Attempt, b: Attempt): Attempt {
   const merged: Attempt = { id: a.id, review: a.review || b.review };
   const peekedAt = earliest(a.peekedAt, b.peekedAt);
   if (peekedAt !== undefined) merged.peekedAt = peekedAt;
+  const hintedAt = earliest(a.hintedAt, b.hintedAt);
+  if (hintedAt !== undefined) merged.hintedAt = hintedAt;
+  const hintsUsed = Math.max(a.hintsUsed ?? 0, b.hintsUsed ?? 0);
+  if (hintsUsed > 0) merged.hintsUsed = hintsUsed;
   if (solvedBy.solvedAt !== undefined) {
     merged.solvedAt = solvedBy.solvedAt;
     if (solvedBy.solveMs !== undefined) merged.solveMs = solvedBy.solveMs;
@@ -53,6 +57,8 @@ export function mergeRecord(a: ProblemRecord | undefined, b: ProblemRecord | und
   if (meta) record.meta = structuredClone(meta);
   const review = mergeReview(a.review, b.review);
   if (review) record.review = { ...review };
+  const note = !a.note ? b.note : !b.note ? a.note : b.note.at > a.note.at ? b.note : a.note;
+  if (note) record.note = { ...note };
   return record;
 }
 
@@ -93,9 +99,12 @@ export interface SyncMeta {
   clearedAt: number;
 }
 
-type Packed = [string, PackedMeta | 0, PackedAttempt[], PackedReview | 0];
+type Packed = [string, PackedMeta | 0, PackedAttempt[], PackedReview | 0, PackedNote?];
 type PackedMeta = [string, string, number, string];
-type PackedAttempt = [string, number, number, number, number, number];
+// [id base36, review, peek s, solve s, solve time s, wrong, hint s?, hints used?]; the last two are optional so
+// items written before hints existed still read.
+type PackedAttempt = [string, number, number, number, number, number, number?, number?];
+type PackedNote = [string, number];
 type PackedReview = [number, number, number, number];
 
 const sec = (ms: number) => Math.round(ms / 1000) - EPOCH_S;
@@ -120,7 +129,8 @@ function packRecord(record: ProblemRecord): Packed {
       a.solvedAt === undefined ? -1 : Math.max(0, sec(a.solvedAt) - start),
       a.solveMs === undefined ? -1 : Math.round(a.solveMs / 1000),
       a.wrongSubmissions ?? -1,
-    ];
+      ...(a.hintedAt === undefined ? [] : [Math.max(0, sec(a.hintedAt) - start), a.hintsUsed ?? 1]),
+    ] as PackedAttempt;
   });
   const review: PackedReview | 0 = record.review
     ? [
@@ -130,12 +140,14 @@ function packRecord(record: ProblemRecord): Packed {
         record.review.changedAt === undefined ? -1 : sec(record.review.changedAt),
       ]
     : 0;
-  return [record.slug, meta, attempts, review];
+  const packed: Packed = [record.slug, meta, attempts, review];
+  if (record.note) packed.push([record.note.text, sec(record.note.at)]);
+  return packed;
 }
 
 function unpackRecord(packed: unknown): ProblemRecord | null {
   if (!Array.isArray(packed) || typeof packed[0] !== "string" || !Array.isArray(packed[2])) return null;
-  const [slug, m, attempts, r] = packed as Packed;
+  const [slug, m, attempts, r, n] = packed as Packed;
   const record: ProblemRecord = { slug, attempts: [] };
   if (Array.isArray(m)) {
     const meta: ProblemMeta = {
@@ -156,12 +168,19 @@ function unpackRecord(packed: unknown): ProblemRecord | null {
     if (p[3] >= 0) attempt.solvedAt = ms(start + p[3]);
     if (p[4] >= 0) attempt.solveMs = p[4] * 1000;
     if (p[5] >= 0) attempt.wrongSubmissions = p[5];
+    if (typeof p[6] === "number" && p[6] >= 0) {
+      attempt.hintedAt = ms(start + p[6]);
+      attempt.hintsUsed = typeof p[7] === "number" && p[7] > 0 ? p[7] : 1;
+    }
     record.attempts.push(attempt);
   }
   if (Array.isArray(r)) {
     record.review = { step: r[0], dueAt: r[1] < 0 ? null : ms(r[1]) };
     if (r[2] === 1) record.review.retired = true;
     if (r[3] >= 0) record.review.changedAt = ms(r[3]);
+  }
+  if (Array.isArray(n) && typeof n[0] === "string" && typeof n[1] === "number") {
+    record.note = { text: n[0], at: ms(n[1]) };
   }
   return record;
 }
@@ -174,7 +193,7 @@ function bucketOf(slug: string): number {
 
 function lastActivity(record: ProblemRecord): number {
   const last = record.attempts[record.attempts.length - 1];
-  return Math.max(last?.solvedAt ?? last?.id ?? 0, record.review?.changedAt ?? 0);
+  return Math.max(last?.solvedAt ?? last?.id ?? 0, record.review?.changedAt ?? 0, record.note?.at ?? 0);
 }
 
 export interface PackResult {

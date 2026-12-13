@@ -2,16 +2,17 @@
  * Spaced-repetition rules for blind re-solves. Pure functions, no Chrome APIs.
  *
  * Each problem sits on a ladder of intervals. A clean solve (Accepted without
- * opening any solution section first) moves it up one rung; peeking, whether
- * you then solved it or gave up, drops it to the bottom so it comes back
- * tomorrow. A clean solve before the problem is due (extra practice) leaves
- * the schedule unchanged.
+ * opening any solution section or hint first) moves it up one rung. Solving
+ * with LeetCode's hints keeps it on the same rung. Peeking at a solution,
+ * whether you then solved it or gave up, drops it to the bottom so it comes
+ * back tomorrow. Solving before the problem is due (extra practice) leaves the
+ * schedule unchanged.
  */
 
 export const LADDER_DAYS = [1, 3, 7, 14, 30, 60, 120] as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type AttemptOutcome = "clean" | "assisted" | "gave-up" | "unfinished";
+export type AttemptOutcome = "clean" | "hinted" | "assisted" | "gave-up" | "unfinished";
 
 export interface Attempt {
   /** Same as the session's attemptId: epoch ms the attempt began. */
@@ -26,6 +27,10 @@ export interface Attempt {
   solveMs?: number;
   /** Non-accepted submissions made during the attempt. */
   wrongSubmissions?: number;
+  /** Epoch ms the first of LeetCode's hints was opened. */
+  hintedAt?: number;
+  /** How many of LeetCode's hints were opened (the highest hint number). */
+  hintsUsed?: number;
 }
 
 export interface ReviewState {
@@ -41,13 +46,16 @@ export interface ReviewState {
 
 export function outcomeOf(attempt: Attempt): AttemptOutcome {
   if (attempt.solvedAt !== undefined) {
-    return attempt.peekedAt !== undefined && attempt.peekedAt <= attempt.solvedAt ? "assisted" : "clean";
+    if (attempt.peekedAt !== undefined && attempt.peekedAt <= attempt.solvedAt) return "assisted";
+    if (attempt.hintedAt !== undefined && attempt.hintedAt <= attempt.solvedAt) return "hinted";
+    return "clean";
   }
   return attempt.peekedAt !== undefined ? "gave-up" : "unfinished";
 }
 
 export const OUTCOME_LABEL: Record<AttemptOutcome, string> = {
   clean: "Solved blind",
+  hinted: "Solved with hints",
   assisted: "Solved after peeking",
   "gave-up": "Peeked, not solved",
   unfinished: "Not finished",
@@ -65,12 +73,20 @@ export function scheduleAfter(
   // Extra practice before the re-solve date: a clean solve so soon after the
   // last one says little about long-term recall, so the schedule stays as it
   // is. (Peeking still brings it back tomorrow, below.)
-  if (outcome === "clean" && current.step >= 0 && current.dueAt !== null && current.dueAt > now) return current;
+  const solvedUnaided = outcome === "clean" || outcome === "hinted";
+  if (solvedUnaided && current.step >= 0 && current.dueAt !== null && current.dueAt > now) return current;
 
-  // Peeking always brings it back tomorrow.
-  const step = outcome === "clean" ? Math.min(current.step + 1, LADDER_DAYS.length - 1) : 0;
-  // A first-ever clean solve skips the 1-day rung: you already did it blind.
-  const effective = outcome === "clean" && current.step < 0 ? 1 : step;
+  let effective: number;
+  if (outcome === "clean") {
+    // A first-ever clean solve skips the 1-day rung: you already did it blind.
+    effective = current.step < 0 ? 1 : Math.min(current.step + 1, LADDER_DAYS.length - 1);
+  } else if (outcome === "hinted") {
+    // Hints: you got there, but not alone. Same gap again (3 days the first time).
+    effective = Math.max(1, current.step);
+  } else {
+    // Peeking always brings it back tomorrow.
+    effective = 0;
+  }
   return {
     step: effective,
     dueAt: now + LADDER_DAYS[effective] * DAY_MS,

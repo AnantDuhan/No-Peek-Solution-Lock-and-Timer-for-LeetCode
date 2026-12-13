@@ -6,6 +6,7 @@ import {
   markSessionPeeked,
   markSessionSolved,
   onSessionsChanged,
+  elapsedMs,
   endSolvedSession,
   pauseSession,
   restartSession,
@@ -18,7 +19,9 @@ import {
   getFlags,
   getHistory,
   onHistoryChanged,
+  recordHint,
   recordPeek,
+  saveNote,
   recordSolve,
   saveMeta,
   setFlag,
@@ -33,8 +36,10 @@ import {
   descriptionUrl,
   isSubmitShortcut,
   isSubmitTarget,
+  hintTargetForTarget,
   lockedSectionForTarget,
   parseRoute,
+  type HintTarget,
   type LockedSection,
   type ProblemRoute,
 } from "./route";
@@ -82,10 +87,14 @@ let lastToolbarBadge = "";
 let autoPauseBusy = false;
 /** History record for the current problem, for the start card's review note. */
 let problemRecord: ProblemRecord | null = null;
+/** Hints opened on this page, ahead of the history write landing. */
+let hintsOpened: { attemptId: number; used: number } | null = null;
 /** Set while asking whether to keep code that was already in the editor. */
 let codeChoice: { slug: string; busy: boolean } | null = null;
 /** Set while the one-time thank-you is on screen. */
 let thankYou: { solvedProblems: number } | null = null;
+/** "What was the trick?" after an Accepted, for this problem. */
+let notePrompt: { slug: string; existing: string | null } | null = null;
 /** Polling for an Accepted submission after Submit was pressed. */
 let watch: { slug: string; until: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
@@ -196,6 +205,19 @@ const ui = new PracticeUi({
   }),
   onStartFresh: guarded(handleStartFresh),
   onKeepCode: guarded(handleKeepCode),
+  onSaveNote: guarded(async (text: string) => {
+    if (!notePrompt) return;
+    const { slug, existing } = notePrompt;
+    notePrompt = null;
+    render();
+    if (text.trim() === (existing ?? "")) return;
+    await saveNote(slug, text);
+    showNotice(text.trim() ? "Note saved" : "Note cleared", 2500);
+  }),
+  onSkipNote: guarded(() => {
+    notePrompt = null;
+    render();
+  }),
 });
 
 function isLocked(now = Date.now()): boolean {
@@ -225,7 +247,7 @@ function updateToolbarBadge(now: number): void {
 
 function buildView(now: number): ViewState {
   if (!ready || !settings.enabled || !route) {
-    return { badge: null, startCard: null, lock: null, codeChoice: null, thankYou: null };
+    return { badge: null, startCard: null, lock: null, codeChoice: null, thankYou: null, notePrompt: null };
   }
 
   const locked = isLocked(now);
@@ -255,7 +277,13 @@ function buildView(now: number): ViewState {
     badge,
     startCard: session
       ? null
-      : { thinkTime: settings.thinkTime, resetCode: settings.resetCode, review: reviewNote(problemRecord, now) },
+      : {
+          thinkTime: settings.thinkTime,
+          resetCode: settings.resetCode,
+          gateHints: settings.gateHints,
+          review: reviewNote(problemRecord, now),
+          hasNote: !!problemRecord?.note?.text,
+        },
     lock: lockSection
       ? {
           section: lockSection,
@@ -266,7 +294,9 @@ function buildView(now: number): ViewState {
         }
       : null,
     codeChoice: codeChoice && codeChoice.slug === route.slug ? { busy: codeChoice.busy } : null,
-    thankYou,
+    notePrompt: notePrompt && notePrompt.slug === route.slug ? { existing: notePrompt.existing } : null,
+    // One card at a time: the note first, the one-time thank-you after it.
+    thankYou: notePrompt ? null : thankYou,
   };
 }
 
@@ -278,7 +308,11 @@ function reviewNote(record: ProblemRecord | null, now: number): string | null {
     return "Last time you opened a solution before solving this one. Try it blind again.";
   }
   const how = `${relativeDays(solved.solvedAt, now)} in ${formatRemaining(solved.solveMs ?? 0)}` +
-    (solved.peekedAt !== undefined && solved.peekedAt <= solved.solvedAt ? ", after peeking" : "");
+    (solved.peekedAt !== undefined && solved.peekedAt <= solved.solvedAt
+      ? ", after peeking"
+      : solved.hintedAt !== undefined && solved.hintedAt <= solved.solvedAt
+        ? ", with hints"
+        : "");
   if (isDue(record.review, now)) return `Due for a blind re-solve. You last solved it ${how}.`;
   const next = record.review?.dueAt && !record.review.retired
     ? ` Next re-solve is ${relativeDays(record.review.dueAt, now)}. A clean solve now keeps that date; peeking moves it to tomorrow.`
@@ -363,6 +397,7 @@ async function handleSolved(slug: string, wrongSubmissions: number): Promise<voi
     wrongSubmissions,
   });
   if (route?.slug === slug) problemRecord = result.record;
+  notePrompt = { slug, existing: result.record.note?.text || null };
 
   const next = result.record.review?.dueAt;
   showNotice(
@@ -531,6 +566,7 @@ async function handlePracticeAgain(): Promise<void> {
   const slug = route.slug;
   notice = null;
   thankYou = null;
+  notePrompt = null;
   await endSolvedSession(slug);
   if (route?.slug === slug) await refreshSession();
 }
@@ -579,8 +615,49 @@ async function handleRevealEarly(): Promise<void> {
  * tabs switch on pointerdown, so click alone is not enough. Only the event
  * target's ancestors are inspected; the page is never scanned.
  */
+/** Highest hint opened in the current attempt (from history, then this page). */
+function hintsUsed(): number {
+  if (!session) return 0;
+  const attempt = problemRecord?.attempts.find((a) => a.id === session!.attemptId);
+  return Math.max(attempt?.hintsUsed ?? 0, hintsOpened?.attemptId === session.attemptId ? hintsOpened.used : 0);
+}
+
+/**
+ * Topic tags and hints: closed until halfway through the think time, then
+ * hints open in order. Opening a hint before solving is recorded, so the solve
+ * counts as "solved with hints". Returns true when the event was blocked.
+ */
+function gateHintInteraction(event: Event, target: HintTarget): boolean {
+  if (!ready || !settings.enabled || !route || !session || session.solvedAt) return false;
+  const block = (message: string) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "pointerdown") showNotice(message, 4000);
+    return true;
+  };
+  if (settings.gateHints && isLocked()) {
+    const halfway = (settings.thinkTime * 60_000) / 2;
+    const elapsed = elapsedMs(session);
+    const what = target.kind === "topics" ? "Topics open" : "Hints open";
+    if (elapsed < halfway) return block(`${what} halfway through, in ${formatRemaining(halfway - elapsed)}`);
+    if (target.kind === "hint" && target.number > hintsUsed() + 1) return block(`Open Hint ${hintsUsed() + 1} first`);
+  }
+  if (target.kind === "hint" && event.type === "click" && target.number > hintsUsed()) {
+    const slug = route.slug;
+    const attemptId = session.attemptId;
+    hintsOpened = { attemptId, used: target.number };
+    bg(recordHint(slug, attemptId, target.number, Date.now()));
+  }
+  return false;
+}
+
 function interceptLockedInteraction(event: Event): void {
   if (event.composedPath().includes(ui.element)) return;
+  const hintTarget = hintTargetForTarget(event.target);
+  if (hintTarget) {
+    gateHintInteraction(event, hintTarget);
+    return;
+  }
   if (!isLocked()) {
     // Unlocked: let it through, but note a peek before solving.
     if (event.type === "pointerdown" && session && !session.solvedAt && !session.peeked) {

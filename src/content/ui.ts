@@ -1,5 +1,6 @@
 import type { LockedSection } from "./route";
 import { APP_NAME } from "../shared/brand";
+import { NOTE_MAX } from "../storage/history";
 import { COLORS as C, FONT_DISPLAY, FONT_TEXT, TAPE_CLIP, TAPE_TEXTURE } from "../shared/theme";
 
 /**
@@ -25,6 +26,10 @@ export interface ViewState {
     resetCode: boolean;
     /** "Due for a blind re-solve. Last solved 7 days ago in 12:30." */
     review: string | null;
+    /** Topic tags and hints stay closed until halfway. */
+    gateHints: boolean;
+    /** You left yourself a note for this problem (shown after solving). */
+    hasNote: boolean;
   } | null;
   /** Full-page lock over a locked section; null hides it. */
   lock: {
@@ -43,6 +48,8 @@ export interface ViewState {
   codeChoice: { busy: boolean } | null;
   /** One-time thank-you after the 10th solved problem. */
   thankYou: { solvedProblems: number } | null;
+  /** "What was the trick?" after an Accepted; existing is last time's note. */
+  notePrompt: { existing: string | null } | null;
 }
 
 export interface UiHandlers {
@@ -56,6 +63,8 @@ export interface UiHandlers {
   onDismissThanks: () => void;
   onStartFresh: () => void;
   onKeepCode: () => void;
+  onSaveNote: (text: string) => void;
+  onSkipNote: () => void;
 }
 
 const HOST_ID = "lcbp-root";
@@ -199,6 +208,14 @@ const STYLES = `
     box-shadow: 0 16px 40px rgba(4, 10, 20, .5);
     font-size: 14px; line-height: 1.5;
   }
+  .thanks input {
+    width: 100%; margin: 2px 0 6px; padding: 10px 12px;
+    background: ${C.ink900}; color: ${C.paper};
+    border: 1px solid ${C.ink700}; border-radius: 8px;
+    font-size: 14px; line-height: 1.4;
+  }
+  .thanks input:focus { outline: none; border-color: ${C.tape}; }
+  .thanks .count { margin: 0 0 12px; color: ${C.muted}; font-size: 12px; text-align: right; }
   .thanks strong { display: block; margin-bottom: 4px; padding-right: 26px; font-size: 15px; }
   .thanks p { margin: 0 0 14px; color: ${SOFT}; }
   .thanks .primary, .thanks .ghost { padding: 8px 14px; font-size: 14px; }
@@ -230,6 +247,11 @@ export class PracticeUi {
   private startText: HTMLParagraphElement;
   private startReview: HTMLDivElement;
   private thanksLayer: HTMLDivElement;
+  private noteLayer: HTMLDivElement;
+  private noteTitle: HTMLElement;
+  private noteText: HTMLParagraphElement;
+  private noteInput: HTMLInputElement;
+  private noteCount: HTMLParagraphElement;
   private thanksTitle: HTMLElement;
   private choiceLayer: HTMLDivElement;
   private choiceButtons: HTMLButtonElement[];
@@ -257,6 +279,19 @@ export class PracticeUi {
         <button class="round" data-action="pause"></button>
         <button class="round" data-action="restart" title="Restart timer: put the full think time back"></button>
         <button class="retape" data-action="practice-again" title="Lock solutions again and solve this problem blind from scratch">Practice again</button>
+      </div>
+
+      <div class="thanks" role="dialog" aria-labelledby="lcbp-note-title" data-layer="note" hidden>
+        <button class="close" data-action="skip-note" aria-label="Skip">×</button>
+        <strong id="lcbp-note-title" data-ref="note-title">What was the trick?</strong>
+        <p data-ref="note-text">One line for future you. It shows here the next time you solve this problem.</p>
+        <input data-ref="note-input" type="text" maxlength="${NOTE_MAX}" autocomplete="off" spellcheck="true"
+          placeholder="Two pointers from both ends; move the shorter side" aria-labelledby="lcbp-note-title" />
+        <p class="count" data-ref="note-count" aria-live="polite"></p>
+        <div class="actions">
+          <button class="primary" data-action="save-note">Save note</button>
+          <button class="ghost" data-action="skip-note">Skip</button>
+        </div>
       </div>
 
       <div class="thanks" role="status" data-layer="thanks" hidden>
@@ -324,6 +359,26 @@ export class PracticeUi {
     this.startText = q('[data-ref="start-text"]');
     this.startReview = q('[data-ref="start-review"]');
     this.thanksLayer = q('[data-layer="thanks"]');
+    this.noteLayer = q('[data-layer="note"]');
+    this.noteTitle = q('[data-ref="note-title"]');
+    this.noteText = q('[data-ref="note-text"]');
+    this.noteInput = q('[data-ref="note-input"]');
+    this.noteCount = q('[data-ref="note-count"]');
+    const save = () => handlers.onSaveNote(this.noteInput.value);
+    q<HTMLButtonElement>('[data-action="save-note"]').addEventListener("click", save);
+    root.querySelectorAll('[data-action="skip-note"]').forEach((b) => b.addEventListener("click", handlers.onSkipNote));
+    const updateCount = () => setText(this.noteCount, `${this.noteInput.value.length} / ${NOTE_MAX}`);
+    this.noteInput.addEventListener("input", updateCount);
+    // Keep typing here away from LeetCode's own keyboard shortcuts.
+    for (const type of ["keydown", "keyup", "keypress"] as const) {
+      this.noteInput.addEventListener(type, (event) => {
+        event.stopPropagation();
+        if (type !== "keydown") return;
+        const key = (event as KeyboardEvent).key;
+        if (key === "Enter") save();
+        if (key === "Escape") handlers.onSkipNote();
+      });
+    }
     this.thanksTitle = q('[data-ref="thanks-title"]');
     this.choiceLayer = q('[data-layer="choice"]');
     this.choiceButtons = [q('[data-action="start-fresh"]'), q('[data-action="keep-code"]')];
@@ -404,6 +459,24 @@ export class PracticeUi {
       if (!showControls) this.setConfirmingRestart(false);
     }
 
+    // "What was the trick?" note
+    const noteWasHidden = this.noteLayer.hidden;
+    setHidden(this.noteLayer, !view.notePrompt);
+    if (view.notePrompt && noteWasHidden) {
+      const existing = view.notePrompt.existing;
+      setText(this.noteTitle, existing ? "Your note from last time" : "What was the trick?");
+      setText(
+        this.noteText,
+        existing
+          ? "Did it hold up? Keep it, or rewrite it for next time."
+          : "One line for future you. It shows here the next time you solve this problem.",
+      );
+      this.noteInput.value = existing ?? "";
+      setText(this.noteCount, `${this.noteInput.value.length} / ${NOTE_MAX}`);
+      // Focus without scrolling LeetCode's page.
+      this.noteInput.focus({ preventScroll: true });
+    }
+
     // One-time thank-you
     setHidden(this.thanksLayer, !view.thankYou);
     if (view.thankYou) {
@@ -419,12 +492,19 @@ export class PracticeUi {
         this.startText,
         `Editorial, Solutions, your past Submissions and Discussion stay locked for ` +
           `${minutes} minute${minutes === 1 ? "" : "s"} after you start. The problem and the editor stay usable.` +
+          (view.startCard.gateHints ? " Topic tags and hints open halfway through, one hint at a time." : "") +
           (view.startCard.resetCode
             ? " The editor is reset to the default template. If it already has code in it, you'll be asked first."
             : ""),
       );
-      setHidden(this.startReview, !view.startCard.review);
-      setText(this.startReview, view.startCard.review ?? "");
+      const review = [
+        view.startCard.review,
+        view.startCard.hasNote ? "You left yourself a note for this one. It shows after you solve it." : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      setHidden(this.startReview, !review);
+      setText(this.startReview, review);
     }
 
     // Existing-code choice (the lock screen takes precedence)

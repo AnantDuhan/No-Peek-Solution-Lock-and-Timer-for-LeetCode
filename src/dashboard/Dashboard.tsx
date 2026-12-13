@@ -27,11 +27,13 @@ import SupportCard from "./SupportCard";
 import Mark from "../shared/ui/Mark";
 import RandomPicker from "../shared/ui/RandomPicker";
 import SyncControls from "./SyncControls";
+import SettingsSection from "./SettingsSection";
 
 const problemUrl = (slug: string) => `https://leetcode.com/problems/${slug}/`;
 
 const OUTCOME_STYLE: Record<AttemptOutcome, { icon: string; className: string }> = {
   clean: { icon: "✓", className: "text-go" },
+  hinted: { icon: "✓", className: "text-tape-hi" },
   assisted: { icon: "!", className: "text-hold" },
   "gave-up": { icon: "✕", className: "text-stop" },
   unfinished: { icon: "…", className: "text-muted" },
@@ -156,6 +158,13 @@ function ReviewRow({ record, now, action }: { record: ProblemRecord; now: number
             : "Not solved yet."}
           {last && ` Last attempt: ${OUTCOME_LABEL[outcomeOf(last)].toLowerCase()}.`}
         </p>
+        {record.note?.text && (
+          // Closed by default: reading the trick before a blind re-solve gives it away.
+          <details className="mt-1">
+            <summary className="cursor-pointer text-[13px] font-semibold text-soft hover:text-paper">Your note</summary>
+            <p className="mt-1 max-w-prose text-[14px] text-paper">{record.note.text}</p>
+          </details>
+        )}
       </div>
       {action}
     </li>
@@ -253,6 +262,9 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    if (history && location.hash === "#settings") {
+      document.getElementById("settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     if (!history || location.hash !== "#support") return;
     document.getElementById("support")?.scrollIntoView({ behavior: "smooth", block: "center" });
     const timeout = setTimeout(() => setHighlightSupport(false), 2500);
@@ -455,6 +467,10 @@ export default function Dashboard() {
           </Section>
         </>
       )}
+
+      <Section id="settings" title="Settings">
+        <SettingsSection />
+      </Section>
 
       <SupportCard highlight={highlightSupport} />
 
